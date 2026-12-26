@@ -54,12 +54,13 @@ These are not replaced:
 
 - UUIDs, hashes, numbers, dates and readable words of only letters, such as `CampaignOverviewTable`, after an ordinary name. One long word is replaced, because random letters of one case have the same form.
 - Readable words joined by signs after an ordinary name: names, paths and code, such as `status = workflow_started_twice`, `path = docs/reviews/2026-report.md` and `files = Vec<IgnorePattern>`.
-- After a name with `pass`, `pwd`, `credential`, `seed`, `mnemonic` or `phrase`, words and numbers of 16 or more characters are replaced.
 - A link without a random part. A hash or a UUID in a link counts as random. A link with a login, such as `scheme://user:password@host`, is judged as a whole.
 - A number after `token` or a key name, such as `max_tokens: 1000000000` or `1_000_000_000`. After `password` and `secret` it is replaced, see the limits below.
 - A call after a sensitive name, such as `token = lexer.next_token()`. With a quote in the arguments, as in `Secret::new("...")`, or with other text after it, it is replaced.
 - A `::` path of readable words after a sensitive name, such as `token = TokenKind::Identifier`, without quotes.
 - An `sk-` name without a digit.
+
+The exceptions for words and numbers do not apply after a name with `pass`, `pwd`, `credential`, `seed`, `mnemonic` or `phrase`.
 
 A quoted value keeps both quotes, so JSON stays valid after redaction.
 
