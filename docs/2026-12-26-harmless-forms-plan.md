@@ -1,6 +1,6 @@
 # Plan: keep names, paths and code visible
 
-**Status:** Proposed on 2026-12-26. No code before the approval.
+**Status:** Approved on 2026-12-26. Implemented, see [Results](#results). The owner decides about the merge.
 **Scope:** release 0.4. It hides less text and adds no new kind of secret.
 
 ## The problem
@@ -13,7 +13,7 @@ Release 0.3 fixed the six known cases of harmless text, but they are rare in rea
 | - words joined by signs: names, paths, calls, types | 2,831 | 12,243 |
 | - dates with a time | 179 | 163 |
 | - other text | 239 | 1,469 |
-| After a sensitive name (`token`, `secret`, ...) | 384 | 2,701 |
+| After a sensitive name (`token`, `secret`, ...) | 387 | 2,728 |
 | Provider rules | 40 | 21 |
 
 Examples of the largest group: `pushed_to_remote`, `docs/plans/release.md`, `fs::write(root.join(`.
@@ -102,3 +102,25 @@ If a check finds a value that 0.3 hides and 0.4 shows, and it is confirmed as a 
 ## After the checks
 
 The owner merges, and then decides whether gcm takes 0.4. gcm can go from 0.2 to 0.4 directly.
+
+## Results
+
+Measured on 2026-12-26 with the real 0.3 scanner (`b966f64`) and the real 0.4 scanner.
+
+| Check | Result |
+|---|---|
+| 1. Known secrets, one test per condition | All tests pass. 32 changes to the code were tried, each of which removes or weakens one condition: 31 fail a test. The other one changes no output, because a second pass hides the same value. |
+| 2. Newly exposed random values | No count is higher than in the table. 24 of 25 are equal, and printable ASCII with 16 characters has 21 instead of 22. |
+| 3. Real diffs, 313 and 3,115 commits | Nothing new is hidden, and every text that is no longer hidden belongs to a class. The same holds for 1,500,000 generated texts. |
+| 4. Reading | 900 of 5,722 distinct values were read: all with a digit in a long part or a sensitive word in the value or in any name before it, and 500 others at random. None is a credential. |
+| 5. Time | Linear: 400 KB in one line take at most 55 ms. |
+
+| Findings | gcm, 0.3 | gcm, 0.4 | 7 other repositories, 0.3 | 7 other repositories, 0.4 |
+|---|---|---|---|---|
+| Entropy pass | 3,249 | 246 | 13,875 | 1,472 |
+| After a sensitive name | 387 | 372 | 2,728 | 2,718 |
+| Provider rules | 40 | 40 | 21 | 21 |
+
+- The entropy counts are 7 and 3 higher than the estimate. Condition 5 is applied to groups of any length, as this plan says, and the prototype needed 4 characters.
+- Step 3 removes 15 and 10 findings. The limits of 96 and 77 in the estimate also counted forms that this plan does not include.
+- A path of step 3 must consist of readable words, with conditions 2 to 5 of step 1.
