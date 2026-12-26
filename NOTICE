@@ -1,0 +1,17 @@
+leakmask
+Copyright 2026 Max Kulish
+
+Some detection rules are adapted from Kingfisher
+(https://github.com/mongodb/kingfisher), Copyright 2025-2026 MongoDB, Inc.,
+licensed under the Apache License, Version 2.0. Its notice says:
+
+    Copyright 2022 Praetorian Security, Inc <https://praetorian.com>.
+
+    This product includes software from the Nosey Parker project developed
+    by Praetorian Security, Inc:
+
+        https://github.com/praetorian-inc/noseyparker
+
+    Licensed under the Apache License, Version 2.0.
+
+Some detection rules are adapted from gitleaks. THIRD_PARTY.md holds its licence.
