@@ -23,7 +23,7 @@ use regex::Regex;
 use crate::entropy::{has_random_part, normalized_entropy, Charset};
 use crate::rules::RuleSet;
 use crate::scan::{Category, Detector, Finding};
-use crate::value::{quoted, Unquoted, CLOSING};
+use crate::value::{is_call, quoted, Unquoted, CLOSING};
 
 /// Minimum value length before the generic detector computes entropy.
 const GENERIC_MIN_LEN: usize = 16;
@@ -73,7 +73,7 @@ fn rule_findings<'a>(text: &str, rules: &'a RuleSet, out: &mut Vec<Finding<'a>>)
                 value
             } else {
                 let value = unquoted.read(m.start());
-                if unquoted.is_call(&value) {
+                if is_call(&text[value.clone()]) {
                     continue;
                 }
                 value
@@ -140,8 +140,7 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         let is_quoted = whole.is_some();
         let value = whole.unwrap_or_else(|| unquoted.read(word.start()));
         let text = &line[value.clone()];
-        let harmless =
-            is_number(text) && !can_be_number(&ident) || !is_quoted && unquoted.is_call(&value);
+        let harmless = is_number(text) && !can_be_number(&ident) || !is_quoted && is_call(text);
         return (text.chars().count() >= KEYWORD_MIN_LEN && !harmless).then_some((
             value,
             Category::NamedCredential,
@@ -204,7 +203,8 @@ fn keyword_values(line: &str) -> Vec<Range<usize>> {
             }
             None => {
                 let value = unquoted.read(start);
-                let harmless = is_number(&line[value.clone()]) || unquoted.is_call(&value);
+                let text = &line[value.clone()];
+                let harmless = is_number(text) || is_call(text);
                 (value, KEYWORD_MIN_LEN, harmless)
             }
         };
@@ -242,12 +242,12 @@ fn is_disordered(value: &str) -> bool {
 }
 
 /// Whether a part of a link, or a word of it, is a secret on its own. Hashes
-/// count, because the secret of a webhook link can have that form.
+/// and UUIDs count, because the secret of a webhook link can have that form.
 fn is_random(part: &str) -> bool {
     let is_secret = |value: &str| {
         value.chars().count() >= GENERIC_MIN_LEN && !is_plain(value) && is_disordered(value)
     };
-    is_secret(part) || part.split(WORD_SIGNS).any(is_secret)
+    is_secret(part) || part.split(WORD_SIGNS).any(is_secret) || uuid_re().is_match(part)
 }
 
 /// The parts of a link, or `None` for other text and for a link with a login
@@ -258,25 +258,27 @@ fn link_parts(value: &str) -> Option<impl Iterator<Item = &str>> {
         && scheme
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c));
-    // An unescaped `/` can be a part of the password. An `@` after a `/` and
+    let host = rest.split(['/', '?', '#']).next()?;
+    // An unescaped `/` can be a part of the password. An `@` after the host and
     // without a `:` before it belongs to a path.
-    let has_login = rest.rfind('@').is_some_and(|at| {
-        let before = &rest[..at];
-        before.contains(':') || !before.contains('/')
-    });
+    let has_login =
+        host.contains('@') || rest.rfind('@').is_some_and(|at| rest[..at].contains(':'));
     (is_scheme && !has_login)
         .then(|| rest.split(|c: char| !(c.is_ascii_alphanumeric() || WORD_SIGNS.contains(&c))))
 }
 
 /// Canonical UUID (8-4-4-4-12) or pure hex of MD5/SHA-1/SHA-256/git-SHA length.
 fn is_structural_fp(value: &str) -> bool {
-    uuid_re().is_match(value) || pure_hex_hash(value)
+    (value.len() == UUID_LEN && uuid_re().is_match(value)) || pure_hex_hash(value)
 }
 
+const UUID_LEN: usize = 36;
+
+/// A UUID anywhere in a text.
 fn uuid_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+        Regex::new(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
             .unwrap()
     })
 }

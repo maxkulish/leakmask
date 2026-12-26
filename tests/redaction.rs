@@ -197,6 +197,14 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
             "DB_URL=****",
         ),
         ("DSN: https://a1b2c3d4@sentry.example/1234567", "DSN: ****"),
+        (
+            "Repo: git+https://a1b2c3d4e5f6@git.example/team/app@v1.2",
+            "Repo: ****",
+        ),
+        (
+            "Hook: https://q7.example/Hx/hook_1b4e28ba-2fa1-41d2-883f-0016d3cca427/zK4w",
+            "Hook: ****",
+        ),
         // a call with the secret in its arguments
         (
             r#"password = Secret::new("hunter2hunter2")"#,
@@ -204,8 +212,11 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
         ),
         (
             "let token = lexer.next(password=abcdefgh);",
-            "let token = lexer.next(password=****);",
+            "let token = ****);",
         ),
+        // more than a call
+        ("password=a.b(c)Zx9Q2mLkP0wEr5Ty", "password=****"),
+        ("DB_PASSWORD=Tr.ub4(dour&3xyzLONG", "DB_PASSWORD=****"),
     ]);
 }
 

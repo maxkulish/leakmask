@@ -17,9 +17,6 @@ pub(crate) struct Unquoted<'a> {
     /// The end of the last value. A value that starts inside it has the same
     /// end, which keeps the time linear for `token:token:token:...`.
     end: usize,
-    /// The first quote at or after the last call that was checked, for the same
-    /// reason.
-    quote: usize,
 }
 
 impl<'a> Unquoted<'a> {
@@ -28,7 +25,6 @@ impl<'a> Unquoted<'a> {
             text,
             closing,
             end: 0,
-            quote: 0,
         }
     }
 
@@ -45,28 +41,28 @@ impl<'a> Unquoted<'a> {
         }
         start..self.end
     }
-
-    /// Whether the value that `read` returned last is a call in program code:
-    /// `name.method(` or `name::method(`. A call with a quote in its arguments is
-    /// not one, because `Secret::new("...")` holds the secret itself.
-    pub(crate) fn is_call(&mut self, value: &Range<usize>) -> bool {
-        let Some(call) = call_re().find(&self.text[value.clone()]) else {
-            return false;
-        };
-        let arguments = value.start + call.end();
-        if arguments > self.quote {
-            let rest = &self.text[arguments..];
-            self.quote = arguments + rest.find(['"', '\'', '`']).unwrap_or(rest.len());
-        }
-        self.quote >= value.end
-    }
 }
 
-fn call_re() -> &'static Regex {
+/// Whether a value without quotes is a call in program code: `name.method(` or
+/// `name::method(`, with only names, numbers and more calls after it. A quote is
+/// not allowed, because `Secret::new("...")` holds the secret itself.
+///
+/// A single `:` or `=` is not allowed either. So the check ends before the value
+/// of the next name, which keeps the time linear for `token:a.b(token:a.b(...`.
+pub(crate) fn is_call(value: &str) -> bool {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*(?:(?:\.|::)[A-Za-z_][A-Za-z0-9_]*)+\(").unwrap()
+        let name = "[A-Za-z_][A-Za-z0-9_]*";
+        let path = format!(r"{name}(?:(?:\.|::){name})*");
+        let argument = format!("[&*!]*(?:{path}|[0-9]+)");
+        let arguments = format!("(?:{argument}(?:,{argument})*)?");
+        let after = format!(r"(?:\)|\?|\.{path}|,{argument})*");
+        Regex::new(&format!(
+            r"^{name}(?:(?:\.|::){name})+(?:\({arguments}{after})+[,;)\]}}]*$"
+        ))
+        .unwrap()
     })
+    .is_match(value)
 }
 
 /// Whether no value continues with `rest`, the text after a closing sign.
