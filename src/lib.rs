@@ -17,13 +17,14 @@
 //! # Ok::<(), leakmask::RuleError>(())
 //! ```
 //!
-//! Version 0.3 has known limits. The README lists them.
+//! Version 0.4 has known limits. The README lists them.
 
 mod detect;
 mod entropy;
 mod rules;
 mod scan;
 mod value;
+mod words;
 
 use std::fmt;
 

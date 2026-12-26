@@ -169,6 +169,31 @@ fn harmless_text_stays() {
     }
 }
 
+/// Words joined by signs, dates, and paths and numbers after a sensitive name.
+#[test]
+fn names_paths_code_and_dates_stay() {
+    for text in [
+        "status = workflow_started_twice",
+        "status = workflow_started_twice2,",
+        "path = docs/reviews/2026-report.md",
+        "file: src/redaction/entropy.rs:128-140",
+        "files = Vec<IgnorePattern>",
+        "    std::fs::write(root.join(\"a\"))",
+        "kind = RequestKind::DefaultTimeout",
+        "note = \"ключ_от_дома_клиента\"",
+        // dates
+        "created_at: 2026-12-28T19:45:37Z",
+        "created_at = \"2026-12-28T19:45:37.845Z\"",
+        // after a sensitive name
+        "max_tokens = 1_000_000_000;",
+        "f(max_tokens: 1_048_576)",
+        "let token = TokenKind::Identifier;",
+        "use crate::token::TokenStream;",
+    ] {
+        check(&[(text, text)]);
+    }
+}
+
 /// Secrets that look like the harmless text above.
 #[test]
 fn secrets_in_the_form_of_harmless_text_are_replaced() {
@@ -220,6 +245,60 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
     ]);
 }
 
+/// Values that break one condition of the words, paths, dates and numbers above.
+#[test]
+fn values_that_only_resemble_words_are_replaced() {
+    for text in [
+        // a sign, but not between two words
+        "SETTING={sidebarCollapsedPanel}",
+        "SETTING=2026/sidebarCollapsed",
+        // a sign of a login, a link or encoded text
+        "SETTING=river:stone_garden",
+        "SETTING=river@stone_garden",
+        "SETTING=river=stone_garden",
+        "SETTING=river+stone_garden",
+        "SETTING=river%stone_garden",
+        // short runs in short parts, and a long number
+        "SETTING=aB-dE-gH-Kx-mNo-Rt",
+        "SETTING=release_20261_river",
+        "SETTING=src/river/stone.rs:123456",
+        // a readable prefix before a random part
+        "SETTING=garden-service_k7Qx9Z",
+        "SETTING=garden_service_stone_qWeRtZ",
+        "SETTING=docs_fixup2026worm",
+        // letters and digits in two parts, and a word without vowels
+        "SETTING=river7-stone_garden-lamp4",
+        "SETTING=garden_river_xkcdqrvbn",
+        // groups of the same length
+        "SETTING=hafzub-mukxyo-zavpyk",
+        "SETTING=abcd-efgh-ijkl-mnop",
+        "SETTING=abc-def-ghi-jkl-mno",
+        "SETTING=ключhafzuB-9mukxy-zavpyk",
+        // a passphrase after the name of one
+        "SMTP_PASS=quick-horse-battery-lamp",
+        "DB_PWD=blue.river.stone.lamp",
+        "credentials: blue_river_stone_lamp",
+        // not a date
+        "SETTING=2026-13-28T19:45:37Z",
+        // numbers after a sensitive name
+        "password: 12_345_678",
+        "token: 12345_678",
+        "token: 12_34_56_78",
+        // paths after a sensitive name
+        "token = Kind::k7Qx9ZmLp2",
+        "token = river:Identifier",
+        "password::____________",
+        "password=:riverstone",
+        "password:\u{a0}:riverstone",
+        "token = \"TokenKind::Identifier\"",
+    ] {
+        let sep = text.find(['=', ':']).unwrap() + 1;
+        let start = text.len() - text[sep..].trim_start().trim_start_matches('"').len();
+        let end = if text.ends_with('"') { "\"" } else { "" };
+        check(&[(text, &format!("{}****{end}", &text[..start]))]);
+    }
+}
+
 /// Each value here reaches the end of the text. Reading every one of them again
 /// would take minutes instead of a moment.
 #[test]
@@ -230,6 +309,8 @@ fn many_names_in_one_long_line_take_linear_time() {
         "!auth=Zx9Q2mLkP0wEr5Ty8UiO",
         "token:\\\"",
         "token:a.b(",
+        "token:a::",
+        "token::",
     ] {
         let text = unit.repeat(300_000 / unit.len()) + "\"x";
         assert!(!scanner.scan(&text).is_clean(), "{unit}");

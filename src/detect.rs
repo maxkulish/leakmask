@@ -6,12 +6,13 @@
 //! 2. **Assignment**: `NAME = value` or `NAME: value` at the start of a line. A
 //!    sensitive name accepts a value by its length. Any other name also needs a
 //!    normalized entropy above the floor of the value's character class. UUIDs,
-//!    hashes, numbers, plain words and links without a random part are left out.
+//!    hashes, numbers, dates, plain words, words joined by signs and links without
+//!    a random part are left out.
 //! 3. **Keyword**: each sensitive word in a line, followed by `=` or `:`. A value of
 //!    only digits without quotes is left out.
 //!
-//! After a sensitive name, a call in program code is left out. A number is left
-//! out unless the name contains `password` or `secret`.
+//! After a sensitive name, a call and a `::` path in program code are left out. A
+//! number is left out unless the name contains `password` or `secret`.
 //!
 //! No pass reads a path, a diff header or an allow comment.
 
@@ -24,6 +25,7 @@ use crate::entropy::{has_random_part, normalized_entropy, Charset};
 use crate::rules::RuleSet;
 use crate::scan::{Category, Detector, Finding};
 use crate::value::{is_call, quoted, Unquoted, CLOSING};
+use crate::words::{is_date, is_path, is_words};
 
 /// Minimum value length before the generic detector computes entropy.
 const GENERIC_MIN_LEN: usize = 16;
@@ -43,6 +45,10 @@ const SENSITIVE_KEYWORDS: &[&str] = &[
     "password",
     "private_key",
 ];
+
+/// Identifier substrings that keep words joined by signs hidden, because a
+/// passphrase has the same form.
+const PASSPHRASE_KEYWORDS: &[&str] = &["pass", "pwd", "credential"];
 
 /// The findings of all passes, unsorted and with overlaps.
 pub(crate) fn findings<'a>(text: &str, rules: &'a RuleSet) -> Vec<Finding<'a>> {
@@ -73,7 +79,7 @@ fn rule_findings<'a>(text: &str, rules: &'a RuleSet, out: &mut Vec<Finding<'a>>)
                 value
             } else {
                 let value = unquoted.read(m.start());
-                if is_call(&text[value.clone()]) {
+                if is_code(text, &value) {
                     continue;
                 }
                 value
@@ -140,7 +146,8 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         let is_quoted = whole.is_some();
         let value = whole.unwrap_or_else(|| unquoted.read(word.start()));
         let text = &line[value.clone()];
-        let harmless = is_number(text) && !can_be_number(&ident) || !is_quoted && is_call(text);
+        let harmless =
+            is_number(text) && !can_be_number(&ident) || !is_quoted && is_code(line, &value);
         return (text.chars().count() >= KEYWORD_MIN_LEN && !harmless).then_some((
             value,
             Category::NamedCredential,
@@ -160,7 +167,12 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         None => caps.get(2)?.range(),
     };
     let text = &line[value.clone()];
-    if is_plain(text) || link_parts(text).is_some_and(|mut parts| !parts.any(is_random)) {
+    let can_be_words = !PASSPHRASE_KEYWORDS.iter().any(|k| ident.contains(k));
+    if is_plain(text)
+        || is_date(text)
+        || can_be_words && is_words(text)
+        || link_parts(text).is_some_and(|mut parts| !parts.any(is_random))
+    {
         return None;
     }
     Some((value, Category::HighEntropy, Detector::EntropyAssignment))
@@ -177,8 +189,8 @@ fn keyword_re() -> &'static Regex {
 }
 
 /// The in-line range of the value after each word of `SENSITIVE_KEYWORDS`: what
-/// follows the next `=` or `:`, if it is long enough and neither a number nor a
-/// call. In quotes, a number counts after `password` and `secret`.
+/// follows the next `=` or `:`, if it is long enough and neither a number nor
+/// code. In quotes, a number counts after `password` and `secret`.
 fn keyword_values(line: &str) -> Vec<Range<usize>> {
     let mut values = Vec::new();
     let mut unquoted = Unquoted::new(line, CLOSING);
@@ -203,8 +215,7 @@ fn keyword_values(line: &str) -> Vec<Range<usize>> {
             }
             None => {
                 let value = unquoted.read(start);
-                let text = &line[value.clone()];
-                let harmless = is_number(text) || is_call(text);
+                let harmless = is_number(&line[value.clone()]) || is_code(line, &value);
                 (value, KEYWORD_MIN_LEN, harmless)
             }
         };
@@ -225,16 +236,30 @@ fn can_be_number(name: &str) -> bool {
     name.contains("password") || name.contains("secret")
 }
 
+/// Whether the unquoted value in this range is a call or a `::` path.
+fn is_code(text: &str, range: &Range<usize>) -> bool {
+    let value = &text[range.clone()];
+    is_call(value) || is_path(text, value, range.start)
+}
+
 /// Only digits, with or without closing signs after them.
+fn is_digits(value: &str) -> bool {
+    let rest = value.trim_start_matches(|c: char| c.is_ascii_digit());
+    rest.len() < value.len() && rest.chars().all(|c| CLOSING.contains(&c))
+}
+
+/// Only digits, or groups of three digits as in `1_048_576`, with or without
+/// closing signs after them.
 fn is_number(value: &str) -> bool {
-    let digits = value.trim_start_matches(|c: char| c.is_ascii_digit());
-    digits.len() < value.len() && digits.chars().all(|c| CLOSING.contains(&c))
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#"^(?:[0-9]+|[0-9]{1,3}(?:_[0-9]{3})+)[,;)\]}"']*$"#).unwrap())
+        .is_match(value)
 }
 
 /// A number, or a word of only letters such as a type name.
 fn is_plain(value: &str) -> bool {
     let word = value.trim_end_matches(CLOSING);
-    is_number(value) || word.chars().all(char::is_alphabetic)
+    is_digits(value) || word.chars().all(char::is_alphabetic)
 }
 
 fn is_disordered(value: &str) -> bool {
