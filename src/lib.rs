@@ -17,13 +17,14 @@
 //! # Ok::<(), leakmask::RuleError>(())
 //! ```
 //!
-//! Version 0.1 has known gaps. The README lists them, and
-//! `tests/known_defects.rs` records each one.
+//! Version 0.2 has known limits. The README lists them, and
+//! `tests/known_defects.rs` records the harmless text that it replaces.
 
 mod detect;
 mod entropy;
 mod rules;
 mod scan;
+mod value;
 
 use std::fmt;
 

@@ -77,6 +77,71 @@ pub fn shannon_entropy(value: &str) -> f64 {
         .sum()
 }
 
+/// The part of a value that can pass the entropy gate of a rule alone.
+const PART_LEN: usize = 20;
+
+/// Whether `value` reaches `min` bits, as a whole, in any `PART_LEN` characters
+/// in a row, or in any prefix of at least that length. Characters added to a
+/// value of that length cannot make it fail.
+pub fn has_random_part(value: &str, min: f64) -> bool {
+    // The running sums carry a rounding error far below this.
+    let min = min - 1e-9;
+    let chars: Vec<char> = value.chars().collect();
+    let (mut prefix, mut part) = (Counter::default(), Counter::default());
+    for (i, &c) in chars.iter().enumerate() {
+        prefix.add(c);
+        part.add(c);
+        if i >= PART_LEN {
+            part.remove(chars[i - PART_LEN]);
+        }
+        if i + 1 >= PART_LEN && (prefix.entropy() >= min || part.entropy() >= min) {
+            return true;
+        }
+    }
+    prefix.entropy() >= min
+}
+
+/// Shannon entropy of a changing set of characters, in constant time per change.
+#[derive(Default)]
+struct Counter {
+    counts: std::collections::HashMap<char, u32>,
+    total: u32,
+    /// The sum of `n * log2(n)` over all counts.
+    sum: f64,
+}
+
+impl Counter {
+    fn add(&mut self, c: char) {
+        let n = self.counts.entry(c).or_insert(0);
+        self.sum -= n_log_n(*n);
+        *n += 1;
+        self.sum += n_log_n(*n);
+        self.total += 1;
+    }
+
+    fn remove(&mut self, c: char) {
+        if let Some(n) = self.counts.get_mut(&c) {
+            self.sum -= n_log_n(*n);
+            *n -= 1;
+            self.sum += n_log_n(*n);
+            self.total -= 1;
+        }
+    }
+
+    fn entropy(&self) -> f64 {
+        if self.total == 0 {
+            return 0.0;
+        }
+        let total = f64::from(self.total);
+        total.log2() - self.sum / total
+    }
+}
+
+fn n_log_n(n: u32) -> f64 {
+    let n = f64::from(n.max(1));
+    n * n.log2()
+}
+
 /// Length-normalized entropy `H / log2(L)` in `[0, 1]` (1.0 when every char is
 /// distinct). Length-invariant, so it works for short and long values alike.
 /// Returns 0.0 for values too short to normalize (`len < 2`).
@@ -112,6 +177,23 @@ mod tests {
         let v = "aaaaaaaaaaaaaaaa"; // 16 identical chars: H = 0
         assert_eq!(shannon_entropy(v), 0.0);
         assert!(normalized_entropy(v) < Charset::Alnum.normalized_floor());
+    }
+
+    #[test]
+    fn added_characters_do_not_lower_the_result() {
+        let random = "Ab3dE5fG7hJ9kL2mN4pQ";
+        let filler = "a".repeat(5_000);
+        assert!(shannon_entropy(&format!("{random}{filler}")) < 3.0);
+        for value in [
+            random.to_string(),
+            format!("{random}{filler}"),
+            format!("{filler}{random}"),
+            format!("{filler}{random}{filler}"),
+        ] {
+            assert!(has_random_part(&value, 3.0));
+        }
+        assert!(!has_random_part(&filler, 3.0));
+        assert!(!has_random_part("", 3.0));
     }
 
     #[test]
