@@ -2,6 +2,55 @@
 
 use std::ops::Range;
 
+/// The signs that can end a value without quotes.
+pub(crate) const CLOSING: &[char] = &[',', ';', ')', ']', '}', '"', '\''];
+
+/// Reads values without quotes. Such a value ends at a space. It also ends at a
+/// closing sign, but `,` `;` `)` and quotes are common in passwords: they end it
+/// only before a space, the end of the text, another closing sign or `name=`.
+pub(crate) struct Unquoted<'a> {
+    text: &'a str,
+    closing: &'static [char],
+    /// The end of the last value. A value that starts inside it has the same
+    /// end, which keeps the time linear for `token:token:token:...`.
+    end: usize,
+}
+
+impl<'a> Unquoted<'a> {
+    pub(crate) fn new(text: &'a str, closing: &'static [char]) -> Self {
+        Self {
+            text,
+            closing,
+            end: 0,
+        }
+    }
+
+    /// The value at `start`, which must not be before that of the last call.
+    pub(crate) fn read(&mut self, start: usize) -> Range<usize> {
+        if start >= self.end {
+            let rest = &self.text[start..];
+            let len = rest.char_indices().find(|&(i, c)| {
+                c.is_whitespace()
+                    || self.closing.contains(&c)
+                        && (matches!(c, ']' | '}') || is_boundary(&rest[i + 1..]))
+            });
+            self.end = len.map_or(self.text.len(), |(i, _)| start + i);
+        }
+        start..self.end
+    }
+}
+
+/// Whether no value continues with `rest`, the text after a closing sign.
+fn is_boundary(rest: &str) -> bool {
+    let Some(next) = rest.chars().next() else {
+        return true;
+    };
+    let name = rest.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || "_-.".contains(c));
+    next.is_whitespace()
+        || CLOSING.contains(&next)
+        || (next.is_ascii_alphabetic() || next == '_') && name.starts_with('=')
+}
+
 /// The text between the quotes of the quoted value at `start`, or `None` if
 /// there is no quote. A value without a closing quote ends with its line, and
 /// the line break belongs to it.
@@ -75,7 +124,27 @@ fn closing(mut backslashes: usize, level: u32) -> Closing {
 
 #[cfg(test)]
 mod tests {
-    use super::quoted;
+    use super::{quoted, Unquoted, CLOSING};
+
+    #[test]
+    fn unquoted_value_continues_over_a_sign_inside_it() {
+        for (text, value) in [
+            ("ab,cd;ef)gh'ij\"kl mn", "ab,cd;ef)gh'ij\"kl"),
+            ("ab, cd", "ab"),
+            ("ab,\"cd\"", "ab"),
+            ("ab);", "ab"),
+            ("ab,user=cd", "ab"),
+            ("ab,1=cd", "ab,1=cd"),
+            ("ab]cd", "ab"),
+            ("ab}cd", "ab"),
+            ("ab,ключ", "ab,ключ"),
+            ("ab,", "ab"),
+            (", ab", ""),
+        ] {
+            let range = Unquoted::new(text, CLOSING).read(0);
+            assert_eq!(&text[range], value, "{text}");
+        }
+    }
 
     #[test]
     fn quoted_value_ends_at_its_own_quote() {

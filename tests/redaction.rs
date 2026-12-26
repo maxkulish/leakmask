@@ -114,3 +114,31 @@ fn quotes_stay_and_the_text_between_them_is_replaced() {
         ),
     ]);
 }
+
+/// A sign inside a password does not end it.
+#[test]
+fn unquoted_values_continue_over_a_sign_inside_them() {
+    check(&[
+        // an early comma makes the first part too short
+        ("DB_PASSWORD=p@ss,w0rd1234", "DB_PASSWORD=****"),
+        // comma in a password
+        ("password=abcdefgh,IJKLMNOP", "password=****"),
+        // bracket in a password
+        ("x password=abcdefgh)IJKLMNOP", "x password=****"),
+        // semicolon in a password
+        ("x password=abcdefgh;IJKL", "x password=****"),
+        // quote in a password
+        ("password=abcdefgh'IJKL", "password=****"),
+        // dot in a value that only the generic rule finds
+        ("x auth=Zx9Q2mLkP0wEr5Ty8UiO.tailTAIL99", "x auth=****"),
+        // symbol in a value that only the generic rule finds
+        ("x passwd=Zx9Q2mLkP0wEr5Ty8UiO!tail", "x passwd=****"),
+        // the next argument, and the end of a call
+        (
+            "f(password=abcdefgh,user=bob); g(token=abcdabcd);",
+            "f(password=****,user=bob); g(token=****);",
+        ),
+        // a brace still ends a value
+        ("x {password=abcdefgh}/tail", "x {password=****}/tail"),
+    ]);
+}

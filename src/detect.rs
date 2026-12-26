@@ -20,7 +20,7 @@ use regex::Regex;
 use crate::entropy::{has_random_part, normalized_entropy, Charset};
 use crate::rules::RuleSet;
 use crate::scan::{Category, Detector, Finding};
-use crate::value::quoted;
+use crate::value::{quoted, Unquoted, CLOSING};
 
 /// Minimum value length before the generic detector computes entropy.
 const GENERIC_MIN_LEN: usize = 16;
@@ -51,6 +51,7 @@ pub(crate) fn findings<'a>(text: &str, rules: &'a RuleSet) -> Vec<Finding<'a>> {
 
 fn rule_findings<'a>(text: &str, rules: &'a RuleSet, out: &mut Vec<Finding<'a>>) {
     for rule in rules.matching(text) {
+        let mut unquoted = Unquoted::new(text, CLOSING);
         for caps in rule.regex.captures_iter(text) {
             // Test capture group 1 if the rule defines one, else the whole match.
             let m = caps.get(1).or_else(|| caps.get(0)).unwrap();
@@ -62,12 +63,12 @@ fn rule_findings<'a>(text: &str, rules: &'a RuleSet, out: &mut Vec<Finding<'a>>)
             if rule.min_digits.is_some_and(|min| digits < min as usize) {
                 continue;
             }
-            let mut range = m.range();
-            if rule.category == Category::NamedCredential {
-                if let Some(value) = value_in_quotes(text, range.start) {
-                    range = value;
-                }
-            }
+            // The pattern of a named credential finds the start of its value.
+            let range = if rule.category == Category::NamedCredential {
+                value_in_quotes(text, m.start()).unwrap_or_else(|| unquoted.read(m.start()))
+            } else {
+                m.range()
+            };
             out.push(Finding {
                 range,
                 category: rule.category,
@@ -109,6 +110,9 @@ fn assignment_re() -> &'static Regex {
     })
 }
 
+/// The closing signs of an assignment. The others belong to its value.
+const ASSIGNMENT_CLOSING: &[char] = &[',', '"', '\''];
+
 /// The secret value of an assignment, its category and its detector.
 fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
     let caps = assignment_re().captures(line)?;
@@ -120,7 +124,8 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
 
     if ident_is_sensitive(&ident) {
         // A named credential needs only modest length and no entropy.
-        let value = whole.unwrap_or(word.range());
+        let value =
+            whole.unwrap_or_else(|| Unquoted::new(line, ASSIGNMENT_CLOSING).read(word.start()));
         return (line[value.clone()].chars().count() >= KEYWORD_MIN_LEN).then_some((
             value,
             Category::NamedCredential,
@@ -160,6 +165,7 @@ fn keyword_re() -> &'static Regex {
 /// quotes.
 fn keyword_values(line: &str) -> Vec<Range<usize>> {
     let mut values = Vec::new();
+    let mut unquoted = Unquoted::new(line, CLOSING);
     let mut last_sep = None;
     for keyword in keyword_re().find_iter(line) {
         // Two keywords before one separator have the same value.
@@ -175,7 +181,7 @@ fn keyword_values(line: &str) -> Vec<Range<usize>> {
         // The opening quote counts, so a quoted value needs one character less.
         let (value, min) = match quoted(line, start) {
             Some(value) => (value, KEYWORD_MIN_LEN - 1),
-            None => (start..start + unquoted_len(&line[start..]), KEYWORD_MIN_LEN),
+            None => (unquoted.read(start), KEYWORD_MIN_LEN),
         };
         let text = &line[value.clone()];
         let is_number = min == KEYWORD_MIN_LEN && text.bytes().all(|b| b.is_ascii_digit());
@@ -184,11 +190,6 @@ fn keyword_values(line: &str) -> Vec<Range<usize>> {
         }
     }
     values
-}
-
-fn unquoted_len(text: &str) -> usize {
-    text.find(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '"' | '\'' | ')' | ']' | '}'))
-        .unwrap_or(text.len())
 }
 
 fn ident_is_sensitive(ident: &str) -> bool {
