@@ -1,6 +1,6 @@
 # Plan: keep names, paths and code visible
 
-**Status:** Approved on 2026-12-26. Implemented, see [Results](#results). Conditions 1, 5 and 6 and step 3 became stricter after a security review of the first version, see [Corrections](#corrections-after-the-first-version). The owner decides about the merge.
+**Status:** Approved on 2026-12-26. Implemented, see [Results](#results). Conditions 1, 5 and 6 and step 3 became stricter after a security review of the first version, see [Corrections](#corrections-after-the-first-version). Release 0.4 is merged, and 0.4.1 corrects [values of only letters](#correction-in-041).
 **Scope:** release 0.4. It hides less text and adds no new kind of secret.
 
 ## The problem
@@ -140,3 +140,18 @@ A security review of the first version found four forms that 0.3 hides and that 
 - More input for check 2: the 60,000 values of each generated password with `app-` before them, with `-prod` after them, and with `my_service-` and `-prod` around them. The first version showed 14,320 to 14,895 values of the form 6-6-6 and up to 47,920 of the form 4-4-4-4. The corrected version shows none.
 - 60,000 values of two words and a number, such as `stone.garden:48213`: the first version showed 49,380, and the corrected version shows none.
 - Names such as `SSH_KEY` and `LOGIN` still accept words, because `key`, `auth` and `login` would hide at least 150 harmless findings again.
+
+### Correction in 0.4.1
+
+The checks above compare with 0.3. A user who comes from 0.2 also gets the change of 0.3 that accepts every value of only letters, such as `aBoKeLuMiTaRoZeNuPi`, after an ordinary name. Such a value must now also be a word with the test of condition 3 and the consonant limit of condition 4. The same holds for each part of a link.
+
+| Random values that 0.2 hides and the new version shows, of 60,000 | 0.4.0 | 0.4.1 |
+|---|---|---|
+| base64url, 16 characters | 2,150 | 172 |
+| letters and `-`, `_`, `.`, `!`, no digit, 16 characters | 19,725 | 1,962 |
+| all 25 forms of check 2 and 7 forms of generated passwords and logins | 57,741 | 5,276 |
+
+- The correction only hides more. On all inputs of checks 2 and 3, it shows no text that 0.4.0 hides.
+- On the 313 and 3,115 commits it hides 1 more text, a type name with five consonants in a row (`TransitionPhaseParamsSchema`).
+- In 1,500,000 generated texts, a second implementation explains every text that is hidden again.
+- All counts against 0.3 stay as in the results above.

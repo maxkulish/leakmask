@@ -154,6 +154,7 @@ fn harmless_text_stays() {
         // code identifier
         "component = CampaignOverviewTable",
         "component = CampaignOverviewTable;",
+        "Link: https://example.com/a/CampaignOverviewTable",
         // number after a sensitive name
         "max_tokens: 1000000000",
         "max_tokens = 1000000000;",
@@ -210,6 +211,10 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
         // a number is only the first part of the value
         (r#"id = "1234567890123456'hunter2'""#, r#"id = "****""#),
         // links with a random part, with a hash and with a login
+        (
+            "Hook: https://q7.example/v1/aBoKeLuMiTaRoZeNuPi",
+            "Hook: ****",
+        ),
         (
             "Hook: https://hooks.example.com/services/T01234567/AbCd1fGh2jKlMn3pQrStUvWx",
             "Hook: ****",
@@ -269,6 +274,12 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=stone-river.lamp:48213",
         "SETTING=team/stone.garden:48213",
         "SETTING=stone-garden::4821",
+        // only letters, in short runs and without vowels
+        "SETTING=aBoKeLuMiTaRoZeNuPi",
+        "SETTING=aBoKeLuMiTaRoZeNuPi;",
+        "SETTING=sidebarXkcdqrvbnPanel",
+        // a long number beside a word
+        "SETTING=48213sidebarPanelLamp",
         // a readable prefix before a random part
         "SETTING=garden-service_k7Qx9Z",
         "SETTING=garden_service_stone_qWeRtZ",

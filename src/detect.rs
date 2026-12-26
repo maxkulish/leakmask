@@ -25,7 +25,7 @@ use crate::entropy::{has_random_part, normalized_entropy, Charset};
 use crate::rules::RuleSet;
 use crate::scan::{Category, Detector, Finding};
 use crate::value::{is_call, quoted, Unquoted, CLOSING};
-use crate::words::{is_date, is_path, is_words};
+use crate::words::{is_date, is_path, is_word, is_words};
 
 /// Minimum value length before the generic detector computes entropy.
 const GENERIC_MIN_LEN: usize = 16;
@@ -260,10 +260,10 @@ fn is_number(value: &str) -> bool {
         .is_match(value)
 }
 
-/// A number, or a word of only letters such as a type name.
+/// A number, or readable words of only letters such as a type name.
 fn is_plain(value: &str) -> bool {
     let word = value.trim_end_matches(CLOSING);
-    is_digits(value) || word.chars().all(char::is_alphabetic)
+    is_digits(value) || word.chars().all(char::is_alphabetic) && is_word(word)
 }
 
 fn is_disordered(value: &str) -> bool {

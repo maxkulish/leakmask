@@ -103,7 +103,7 @@ fn is_readable(text: &str) -> bool {
 }
 
 /// Letters in long runs, with digits only at the start or the end.
-fn is_word(part: &str) -> bool {
+pub(crate) fn is_word(part: &str) -> bool {
     let word = part.trim_matches(|c: char| c.is_ascii_digit());
     let is_consonant = |c: char| c.is_ascii_alphabetic() && !"aeiouyAEIOUY".contains(c);
     let consonants = word.split(|c| !is_consonant(c)).map(str::len).max();
