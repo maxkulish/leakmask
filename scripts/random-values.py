@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Writes the random values that the release checks use.
+
+    random-values.py <directory>
+
+Each form gets one file with 60,000 lines `SETTING=<value>`. The name of the form
+is its seed, so a changed name changes the values. The script prints the SHA-256
+of each file.
+"""
+import hashlib
+import pathlib
+import random
+import re
+import string
+import sys
+
+COUNT = 60_000
+LETTERS = string.ascii_letters
+ALNUM = LETTERS + string.digits
+LOWER = string.ascii_lowercase + string.digits
+PRINTABLE = "".join(map(chr, range(33, 127)))
+
+
+def pick(alphabet, length):
+    return "".join(random.choice(alphabet) for _ in range(length))
+
+
+def password_6_6_6():
+    chars = list("-".join(pick(string.ascii_lowercase, 6) for _ in range(3)))
+    upper = random.choice([i for i, c in enumerate(chars) if c != "-"])
+    chars[upper] = chars[upper].upper()
+    digit = random.choice([5, 7, 12, 14, 19])
+    chars[digit] = str(random.randrange(10))
+    return "".join(chars)
+
+
+def password_4_4_4_4():
+    return "-".join(pick(string.ascii_lowercase, 4) for _ in range(4))
+
+
+def fixed(alphabet, length, prefix=""):
+    return lambda: prefix + pick(alphabet, length)
+
+
+FORMS = {
+    **{f"alnum62+-_ (base64url) {n}": fixed(ALNUM + "-_", n) for n in (16, 20, 24, 32, 43)},
+    **{f"base64 +/ {n}": fixed(ALNUM + "+/", n) for n in (16, 24, 32, 44)},
+    **{f"base32-like lower36+-_ {n}": fixed(LOWER + "-_", n) for n in (16, 20, 24, 32)},
+    **{f"letters lower+upper +sign {n}": fixed(LETTERS + "-_.!", n) for n in (16, 20, 24, 32)},
+    **{f"printable {n}": fixed(PRINTABLE, n) for n in (16, 20, 24)},
+    "Safari 6-6-6": password_6_6_6,
+    "app password 4-4-4-4": password_4_4_4_4,
+    "prefix_ + 24 alnum62": fixed(ALNUM, 24, "acme_"),
+    "prefix_ + 24 lower36": fixed(LOWER, 24, "acme_live_"),
+    "prefix-name + 16 lower36": fixed(LOWER, 16, "internal-service_"),
+}
+
+
+def main():
+    directory = pathlib.Path(sys.argv[1])
+    directory.mkdir(parents=True, exist_ok=True)
+    for form, value in FORMS.items():
+        random.seed(form)
+        text = "".join(f"SETTING={value()}\n" for _ in range(COUNT)).encode()
+        name = re.sub(r"[^a-z0-9]+", "-", form.lower()).strip("-") + ".txt"
+        (directory / name).write_bytes(text)
+        print(hashlib.sha256(text).hexdigest(), name)
+
+
+if __name__ == "__main__":
+    main()

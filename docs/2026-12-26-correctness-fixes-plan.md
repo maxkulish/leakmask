@@ -1,6 +1,6 @@
 # Plan: fix the confirmed defects of version 0.1
 
-**Status:** Approved on 2026-12-26. Release 0.2 is merged. Release 0.3 is in review.
+**Status:** Approved on 2026-12-26. Releases 0.2 and 0.3 are merged.
 **Scope:** the 28 cases in `tests/known_defects.rs`. No new kind of secret.
 
 ## Why two releases
