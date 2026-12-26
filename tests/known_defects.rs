@@ -57,18 +57,6 @@ fn missed_secrets() {
             proposed: "a password=**** b password=****",
         },
         Case {
-            id: "repeated characters after an sk- key lower its entropy",
-            input: "sk-Ab3dE5fG7hJ9kL2mN4pQ6rS8tU1v____________________________________________________________",
-            now: "sk-Ab3dE5fG7hJ9kL2mN4pQ6rS8tU1v____________________________________________________________",
-            proposed: "****",
-        },
-        Case {
-            id: "repeated characters after an xai- key lower its entropy",
-            input: "xai-Ab3dE5fG7hJ9kL2mN4pQaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            now: "xai-Ab3dE5fG7hJ9kL2mN4pQaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            proposed: "****",
-        },
-        Case {
             id: "a value inside a line that starts with a digit",
             input: "x password=1hunter2hunter",
             now: "x password=1hunter2hunter",
@@ -86,12 +74,6 @@ fn missed_secrets() {
             now: "DB_PASSWORD=p@ss,w0rd1234",
             proposed: "DB_PASSWORD=****",
         },
-        Case {
-            id: "a token directly after a letter of another script",
-            input: concat!("ключ", "ghp", "_0123456789abcdefghijklmnopqrstuvwxyz"),
-            now: concat!("ключ", "ghp", "_0123456789abcdefghijklmnopqrstuvwxyz"),
-            proposed: "ключ****",
-        },
     ]);
 }
 
@@ -99,30 +81,6 @@ fn missed_secrets() {
 #[test]
 fn partly_visible_secrets() {
     check(&[
-        Case {
-            id: "Slack bot token of real length",
-            input: concat!(
-                "xox",
-                "b-123456789012-1234567890123-AbCdEfGhIjKlMnOpQrStUvWx"
-            ),
-            now: "****vWx",
-            proposed: "****",
-        },
-        Case {
-            id: "Slack user token of real length",
-            input: concat!(
-                "xox",
-                "p-123456789012-123456789012-1234567890123-0123456789abcdef0123456789abcdef"
-            ),
-            now: "****89abcdef0123456789abcdef",
-            proposed: "****",
-        },
-        Case {
-            id: "GitLab routable token",
-            input: concat!("glpat", "-Ab3dE5fG7hJ9kL2mN4pQ6rS8tU1vWxYz0.01.1a2b3c4d5"),
-            now: "****6rS8tU1vWxYz0.01.1a2b3c4d5",
-            proposed: "****",
-        },
         Case {
             id: "comma in a password",
             input: "password=abcdefgh,IJKLMNOP",

@@ -2,7 +2,7 @@
 //!
 //! 1. **Rules**: a `RegexSet` prefilter selects candidate rules, and the `Regex`
 //!    of each rule extracts the secret, gated by its optional Shannon entropy
-//!    and `min_digits`.
+//!    and `min_digits`. One random part is enough to pass the entropy gate.
 //! 2. **Assignment**: `NAME = value` or `NAME: value` at the start of a line. A
 //!    sensitive name accepts a value by its length. Any other name also needs a
 //!    normalized entropy above the floor of the value's character class, and
@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::entropy::{normalized_entropy, shannon_entropy, Charset};
+use crate::entropy::{has_random_part, normalized_entropy, Charset};
 use crate::rules::RuleSet;
 use crate::scan::{Category, Detector, Finding};
 
@@ -53,7 +53,7 @@ fn rule_findings<'a>(text: &str, rules: &'a RuleSet, out: &mut Vec<Finding<'a>>)
             // Test capture group 1 if the rule defines one, else the whole match.
             let m = caps.get(1).or_else(|| caps.get(0)).unwrap();
             let value = m.as_str();
-            if rule.entropy.is_some_and(|min| shannon_entropy(value) < min) {
+            if rule.entropy.is_some_and(|min| !has_random_part(value, min)) {
                 continue;
             }
             let digits = value.chars().filter(|c| c.is_ascii_digit()).count();
