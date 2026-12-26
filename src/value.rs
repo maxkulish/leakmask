@@ -1,6 +1,9 @@
 //! Where a value after `=` or `:` starts and ends.
 
 use std::ops::Range;
+use std::sync::OnceLock;
+
+use regex::Regex;
 
 /// The signs that can end a value without quotes.
 pub(crate) const CLOSING: &[char] = &[',', ';', ')', ']', '}', '"', '\''];
@@ -14,6 +17,9 @@ pub(crate) struct Unquoted<'a> {
     /// The end of the last value. A value that starts inside it has the same
     /// end, which keeps the time linear for `token:token:token:...`.
     end: usize,
+    /// The first quote at or after the last call that was checked, for the same
+    /// reason.
+    quote: usize,
 }
 
 impl<'a> Unquoted<'a> {
@@ -22,6 +28,7 @@ impl<'a> Unquoted<'a> {
             text,
             closing,
             end: 0,
+            quote: 0,
         }
     }
 
@@ -38,6 +45,28 @@ impl<'a> Unquoted<'a> {
         }
         start..self.end
     }
+
+    /// Whether the value that `read` returned last is a call in program code:
+    /// `name.method(` or `name::method(`. A call with a quote in its arguments is
+    /// not one, because `Secret::new("...")` holds the secret itself.
+    pub(crate) fn is_call(&mut self, value: &Range<usize>) -> bool {
+        let Some(call) = call_re().find(&self.text[value.clone()]) else {
+            return false;
+        };
+        let arguments = value.start + call.end();
+        if arguments > self.quote {
+            let rest = &self.text[arguments..];
+            self.quote = arguments + rest.find(['"', '\'', '`']).unwrap_or(rest.len());
+        }
+        self.quote >= value.end
+    }
+}
+
+fn call_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*(?:(?:\.|::)[A-Za-z_][A-Za-z0-9_]*)+\(").unwrap()
+    })
 }
 
 /// Whether no value continues with `rest`, the text after a closing sign.

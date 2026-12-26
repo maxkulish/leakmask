@@ -143,13 +143,84 @@ fn unquoted_values_continue_over_a_sign_inside_them() {
     ]);
 }
 
+/// Numbers, links, type names, branch names and calls are not secrets.
+#[test]
+fn harmless_text_stays() {
+    for text in [
+        // numeric id
+        "cabinet_id: 1234567890123456",
+        // link
+        "Link: https://example.com/a/b",
+        // code identifier
+        "component = CampaignOverviewTable",
+        "component = CampaignOverviewTable;",
+        // number after a sensitive name
+        "max_tokens: 1000000000",
+        "max_tokens = 1000000000;",
+        r#"{"max_tokens": "1000000000"}"#,
+        // branch name
+        "sk-refactor-the-login-page-flow",
+        // function call
+        "let token = lexer.next_token();",
+        "token = self.lexer.next_token(ctx);",
+        "x auth = OauthBridgeModule5xyz::login();",
+    ] {
+        check(&[(text, text)]);
+    }
+}
+
+/// Secrets that look like the harmless text above.
+#[test]
+fn secrets_in_the_form_of_harmless_text_are_replaced() {
+    check(&[
+        // a number after a password name
+        ("password: 12345678", "password: ****"),
+        (
+            r#"{"token_secret": "12345678"}"#,
+            r#"{"token_secret": "****"}"#,
+        ),
+        // only letters after a sensitive name
+        ("password = CampaignOverview", "password = ****"),
+        // a number is only the first part of the value
+        (r#"id = "1234567890123456'hunter2'""#, r#"id = "****""#),
+        // links with a random part, with a hash and with a login
+        (
+            "Hook: https://hooks.example.com/services/T01234567/AbCd1fGh2jKlMn3pQrStUvWx",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://q7.example/v1/hook_0123456789abcdef0123456789abcdef/zK4",
+            "Hook: ****",
+        ),
+        (
+            "DB_URL=postgres://user:hunter2x@db.example/app",
+            "DB_URL=****",
+        ),
+        ("DSN: https://a1b2c3d4@sentry.example/1234567", "DSN: ****"),
+        // a call with the secret in its arguments
+        (
+            r#"password = Secret::new("hunter2hunter2")"#,
+            r#"password = ****")"#,
+        ),
+        (
+            "let token = lexer.next(password=abcdefgh);",
+            "let token = lexer.next(password=****);",
+        ),
+    ]);
+}
+
 /// Each value here reaches the end of the text. Reading every one of them again
 /// would take minutes instead of a moment.
 #[test]
 fn many_names_in_one_long_line_take_linear_time() {
     let scanner = Scanner::new().unwrap();
-    for unit in ["token:", "!auth=Zx9Q2mLkP0wEr5Ty8UiO", "token:\\\""] {
-        let text = unit.repeat(300_000 / unit.len());
+    for unit in [
+        "token:",
+        "!auth=Zx9Q2mLkP0wEr5Ty8UiO",
+        "token:\\\"",
+        "token:a.b(",
+    ] {
+        let text = unit.repeat(300_000 / unit.len()) + "\"x";
         assert!(!scanner.scan(&text).is_clean(), "{unit}");
     }
 }
