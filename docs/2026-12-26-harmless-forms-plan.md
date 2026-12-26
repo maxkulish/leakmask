@@ -143,15 +143,21 @@ A security review of the first version found four forms that 0.3 hides and that 
 
 ### Correction in 0.4.1
 
-The checks above compare with 0.3. A user who comes from 0.2 also gets the change of 0.3 that accepts every value of only letters, such as `aBoKeLuMiTaRoZeNuPi`, after an ordinary name. Such a value must now also be a word with the test of condition 3 and the consonant limit of condition 4. The same holds for each part of a link.
+The checks above compare with 0.3. A user who comes from 0.2 also gets the change of 0.3 that accepts every value of only letters after an ordinary name. 0.4.1 is stricter:
+
+- **Two words.** A value of only letters is a type name only if it has two or more words, such as `CampaignOverviewTable`. Each run of one kind of character must be long enough, see condition 3, and the consonant limit of condition 4 holds. `aBoKeLuMiTaRoZeNuPi` and `kaeqiruotaxomeqe` are hidden again. The same holds for each part of a link.
+- **Names of passphrases.** After the names of condition 6, a type name and a number of 16 or more digits are hidden too, such as `SMTP_PASS=BlueRiverStoneLamp`.
+
+A review of the pull request found that the first version of this correction still showed letters of one case. The 25 forms have none, so `scripts/random-values.py` has six more forms. The files of the first 25 are unchanged. The SHA-256 of the new output is `d44fe50fe4ed166669e3c5bb5850f16e5d9d0852152908b2b6db977713755289`.
 
 | Random values that 0.2 hides and the new version shows, of 60,000 | 0.4.0 | 0.4.1 |
 |---|---|---|
 | base64url, 16 characters | 2,150 | 172 |
 | letters and `-`, `_`, `.`, `!`, no digit, 16 characters | 19,725 | 1,962 |
-| all 25 forms of check 2 and 7 forms of generated passwords and logins | 57,741 | 5,276 |
+| lowercase letters, 16 / 20 / 24 / 32 characters | 59,784 / 59,810 / 59,841 / 59,804 | 0 / 0 / 0 / 0 |
+| uppercase letters, 16 characters | 59,778 | 0 |
+| Cyrillic letters, 16 characters | 59,273 | 0 |
 
-- The correction only hides more. On all inputs of checks 2 and 3, it shows no text that 0.4.0 hides.
+- The correction only hides more. On all inputs of checks 2 and 3, it shows no text that 0.4.0 hides. All counts against 0.3 are equal to or lower than in the results above.
 - On the 313 and 3,115 commits it hides 1 more text, a type name with five consonants in a row (`TransitionPhaseParamsSchema`).
 - In 1,500,000 generated texts, a second implementation explains every text that is hidden again.
-- All counts against 0.3 stay as in the results above.

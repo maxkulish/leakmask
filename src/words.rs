@@ -102,8 +102,15 @@ fn is_readable(text: &str) -> bool {
     len >= MIN_MEAN_RUN * runs && mixed <= 1 && !has_equal_groups(text)
 }
 
+/// Whether `value` is two or more words of only letters, such as
+/// `CampaignOverviewTable`. One long word is not enough, because random letters
+/// of one case have the same form.
+pub(crate) fn is_type_name(value: &str) -> bool {
+    value.chars().all(char::is_alphabetic) && run_count(value) >= 2 && is_word(value)
+}
+
 /// Letters in long runs, with digits only at the start or the end.
-pub(crate) fn is_word(part: &str) -> bool {
+fn is_word(part: &str) -> bool {
     let word = part.trim_matches(|c: char| c.is_ascii_digit());
     let is_consonant = |c: char| c.is_ascii_alphabetic() && !"aeiouyAEIOUY".contains(c);
     let consonants = word.split(|c| !is_consonant(c)).map(str::len).max();

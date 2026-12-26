@@ -18,6 +18,7 @@ COUNT = 60_000
 LETTERS = string.ascii_letters
 ALNUM = LETTERS + string.digits
 LOWER = string.ascii_lowercase + string.digits
+CYRILLIC = "".join(map(chr, range(0x430, 0x450)))
 PRINTABLE = "".join(map(chr, range(33, 127)))
 
 
@@ -53,6 +54,9 @@ FORMS = {
     "prefix_ + 24 alnum62": fixed(ALNUM, 24, "acme_"),
     "prefix_ + 24 lower36": fixed(LOWER, 24, "acme_live_"),
     "prefix-name + 16 lower36": fixed(LOWER, 16, "internal-service_"),
+    **{f"letters lower {n}": fixed(string.ascii_lowercase, n) for n in (16, 20, 24, 32)},
+    "letters upper 16": fixed(string.ascii_uppercase, 16),
+    "letters Cyrillic 16": fixed(CYRILLIC, 16),
 }
 
 

@@ -215,6 +215,7 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
             "Hook: https://q7.example/v1/aBoKeLuMiTaRoZeNuPi",
             "Hook: ****",
         ),
+        ("Hook: https://q7.example/v1/kaeqiruotaxomeqe", "Hook: ****"),
         (
             "Hook: https://hooks.example.com/services/T01234567/AbCd1fGh2jKlMn3pQrStUvWx",
             "Hook: ****",
@@ -278,6 +279,11 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=aBoKeLuMiTaRoZeNuPi",
         "SETTING=aBoKeLuMiTaRoZeNuPi;",
         "SETTING=sidebarXkcdqrvbnPanel",
+        // only letters of one case, or with one capital letter
+        "SETTING=kaeqiruotaxomeqe",
+        "SETTING=KAEQIRUOTAXOMEQE;",
+        "SETTING=Kaeqiruotaxomeqe",
+        "SETTING=йцукенгшщзхфывапр",
         // a long number beside a word
         "SETTING=48213sidebarPanelLamp",
         // a readable prefix before a random part
@@ -297,6 +303,8 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=app-abcd-efgh-ijkl-mnop",
         // a passphrase after the name of one
         "SMTP_PASS=quick-horse-battery-lamp",
+        "SMTP_PASS=BlueRiverStoneLamp",
+        "SMTP_PASS=4821374950162738",
         "DB_PWD=blue.river.stone.lamp",
         "credentials: blue_river_stone_lamp",
         "WALLET_SEED=blue-river-stone-lamp",
