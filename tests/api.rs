@@ -118,8 +118,7 @@ fn retain_removes_a_finding_before_the_merge() {
     );
 }
 
-/// The policy of an application in the text has no effect here. This does not
-/// cover the defects in `known_defects.rs`.
+/// The policy of an application in the text has no effect here.
 #[test]
 fn allow_comments_and_diff_headers_do_not_suppress_detection() {
     let scanner = scanner();

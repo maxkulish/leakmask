@@ -5,10 +5,13 @@
 //!    and `min_digits`. One random part is enough to pass the entropy gate.
 //! 2. **Assignment**: `NAME = value` or `NAME: value` at the start of a line. A
 //!    sensitive name accepts a value by its length. Any other name also needs a
-//!    normalized entropy above the floor of the value's character class, and
-//!    UUIDs and hashes are left out.
+//!    normalized entropy above the floor of the value's character class. UUIDs,
+//!    hashes, numbers, plain words and links without a random part are left out.
 //! 3. **Keyword**: each sensitive word in a line, followed by `=` or `:`. A value of
 //!    only digits without quotes is left out.
+//!
+//! After a sensitive name, a call in program code is left out. A number is left
+//! out unless the name contains `password` or `secret`.
 //!
 //! No pass reads a path, a diff header or an allow comment.
 
@@ -20,7 +23,7 @@ use regex::Regex;
 use crate::entropy::{has_random_part, normalized_entropy, Charset};
 use crate::rules::RuleSet;
 use crate::scan::{Category, Detector, Finding};
-use crate::value::{quoted, Unquoted, CLOSING};
+use crate::value::{is_call, quoted, Unquoted, CLOSING};
 
 /// Minimum value length before the generic detector computes entropy.
 const GENERIC_MIN_LEN: usize = 16;
@@ -64,10 +67,16 @@ fn rule_findings<'a>(text: &str, rules: &'a RuleSet, out: &mut Vec<Finding<'a>>)
                 continue;
             }
             // The pattern of a named credential finds the start of its value.
-            let range = if rule.category == Category::NamedCredential {
-                value_in_quotes(text, m.start()).unwrap_or_else(|| unquoted.read(m.start()))
-            } else {
+            let range = if rule.category != Category::NamedCredential {
                 m.range()
+            } else if let Some(value) = value_in_quotes(text, m.start()) {
+                value
+            } else {
+                let value = unquoted.read(m.start());
+                if is_call(&text[value.clone()]) {
+                    continue;
+                }
+                value
             };
             out.push(Finding {
                 range,
@@ -113,6 +122,9 @@ fn assignment_re() -> &'static Regex {
 /// The closing signs of an assignment. The others belong to its value.
 const ASSIGNMENT_CLOSING: &[char] = &[',', '"', '\''];
 
+/// The signs inside one part of a link.
+const WORD_SIGNS: &[char] = &['-', '_', '%', '~', '+'];
+
 /// The secret value of an assignment, its category and its detector.
 fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
     let caps = assignment_re().captures(line)?;
@@ -124,19 +136,19 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
 
     if ident_is_sensitive(&ident) {
         // A named credential needs only modest length and no entropy.
-        let value =
-            whole.unwrap_or_else(|| Unquoted::new(line, ASSIGNMENT_CLOSING).read(word.start()));
-        return (line[value.clone()].chars().count() >= KEYWORD_MIN_LEN).then_some((
+        let mut unquoted = Unquoted::new(line, ASSIGNMENT_CLOSING);
+        let is_quoted = whole.is_some();
+        let value = whole.unwrap_or_else(|| unquoted.read(word.start()));
+        let text = &line[value.clone()];
+        let harmless = is_number(text) && !can_be_number(&ident) || !is_quoted && is_call(text);
+        return (text.chars().count() >= KEYWORD_MIN_LEN && !harmless).then_some((
             value,
             Category::NamedCredential,
             Detector::NamedAssignment,
         ));
     }
     let word = word.as_str();
-    if word.chars().count() < GENERIC_MIN_LEN
-        || is_structural_fp(word)
-        || normalized_entropy(word) < Charset::classify(word).normalized_floor()
-    {
+    if word.chars().count() < GENERIC_MIN_LEN || is_structural_fp(word) || !is_disordered(word) {
         return None;
     }
     let value = match whole {
@@ -147,6 +159,10 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         }
         None => caps.get(2)?.range(),
     };
+    let text = &line[value.clone()];
+    if is_plain(text) || link_parts(text).is_some_and(|mut parts| !parts.any(is_random)) {
+        return None;
+    }
     Some((value, Category::HighEntropy, Detector::EntropyAssignment))
 }
 
@@ -161,8 +177,8 @@ fn keyword_re() -> &'static Regex {
 }
 
 /// The in-line range of the value after each word of `SENSITIVE_KEYWORDS`: what
-/// follows the next `=` or `:`, if it is long enough and not a number without
-/// quotes.
+/// follows the next `=` or `:`, if it is long enough and neither a number nor a
+/// call. In quotes, a number counts after `password` and `secret`.
 fn keyword_values(line: &str) -> Vec<Range<usize>> {
     let mut values = Vec::new();
     let mut unquoted = Unquoted::new(line, CLOSING);
@@ -179,13 +195,20 @@ fn keyword_values(line: &str) -> Vec<Range<usize>> {
         last_sep = Some(sep);
         let start = line.len() - line[sep + 1..].trim_start().len();
         // The opening quote counts, so a quoted value needs one character less.
-        let (value, min) = match quoted(line, start) {
-            Some(value) => (value, KEYWORD_MIN_LEN - 1),
-            None => (unquoted.read(start), KEYWORD_MIN_LEN),
+        let (value, min, harmless) = match quoted(line, start) {
+            Some(value) => {
+                let name = line[keyword.start()..sep].to_ascii_lowercase();
+                let harmless = is_number(&line[value.clone()]) && !can_be_number(&name);
+                (value, KEYWORD_MIN_LEN - 1, harmless)
+            }
+            None => {
+                let value = unquoted.read(start);
+                let text = &line[value.clone()];
+                let harmless = is_number(text) || is_call(text);
+                (value, KEYWORD_MIN_LEN, harmless)
+            }
         };
-        let text = &line[value.clone()];
-        let is_number = min == KEYWORD_MIN_LEN && text.bytes().all(|b| b.is_ascii_digit());
-        if text.chars().take(min).count() == min && !is_number {
+        if line[value.clone()].chars().take(min).count() == min && !harmless {
             values.push(value);
         }
     }
@@ -196,15 +219,66 @@ fn ident_is_sensitive(ident: &str) -> bool {
     SENSITIVE_KEYWORDS.iter().any(|k| ident.contains(k))
 }
 
-/// Canonical UUID (8-4-4-4-12) or pure hex of MD5/SHA-1/SHA-256/git-SHA length.
-fn is_structural_fp(value: &str) -> bool {
-    uuid_re().is_match(value) || pure_hex_hash(value)
+/// Whether a number after this lowercase name can be a secret. After `token` and
+/// the key names it is a limit or an id, such as `max_tokens`.
+fn can_be_number(name: &str) -> bool {
+    name.contains("password") || name.contains("secret")
 }
 
+/// Only digits, with or without closing signs after them.
+fn is_number(value: &str) -> bool {
+    let digits = value.trim_start_matches(|c: char| c.is_ascii_digit());
+    digits.len() < value.len() && digits.chars().all(|c| CLOSING.contains(&c))
+}
+
+/// A number, or a word of only letters such as a type name.
+fn is_plain(value: &str) -> bool {
+    let word = value.trim_end_matches(CLOSING);
+    is_number(value) || word.chars().all(char::is_alphabetic)
+}
+
+fn is_disordered(value: &str) -> bool {
+    normalized_entropy(value) >= Charset::classify(value).normalized_floor()
+}
+
+/// Whether a part of a link, or a word of it, is a secret on its own. Hashes
+/// and UUIDs count, because the secret of a webhook link can have that form.
+fn is_random(part: &str) -> bool {
+    let is_secret = |value: &str| {
+        value.chars().count() >= GENERIC_MIN_LEN && !is_plain(value) && is_disordered(value)
+    };
+    is_secret(part) || part.split(WORD_SIGNS).any(is_secret) || uuid_re().is_match(part)
+}
+
+/// The parts of a link, or `None` for other text and for a link with a login
+/// (`scheme://user:password@host`), whose password can be short.
+fn link_parts(value: &str) -> Option<impl Iterator<Item = &str>> {
+    let (scheme, rest) = value.split_once("://")?;
+    let is_scheme = scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c));
+    let host = rest.split(['/', '?', '#']).next()?;
+    // An unescaped `/` can be a part of the password. An `@` after the host and
+    // without a `:` before it belongs to a path.
+    let has_login =
+        host.contains('@') || rest.rfind('@').is_some_and(|at| rest[..at].contains(':'));
+    (is_scheme && !has_login)
+        .then(|| rest.split(|c: char| !(c.is_ascii_alphanumeric() || WORD_SIGNS.contains(&c))))
+}
+
+/// Canonical UUID (8-4-4-4-12) or pure hex of MD5/SHA-1/SHA-256/git-SHA length.
+fn is_structural_fp(value: &str) -> bool {
+    (value.len() == UUID_LEN && uuid_re().is_match(value)) || pure_hex_hash(value)
+}
+
+const UUID_LEN: usize = 36;
+
+/// A UUID anywhere in a text.
 fn uuid_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+        Regex::new(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
             .unwrap()
     })
 }

@@ -17,8 +17,7 @@
 //! # Ok::<(), leakmask::RuleError>(())
 //! ```
 //!
-//! Version 0.2 has known limits. The README lists them, and
-//! `tests/known_defects.rs` records the harmless text that it replaces.
+//! Version 0.3 has known limits. The README lists them.
 
 mod detect;
 mod entropy;

@@ -1,6 +1,9 @@
 //! Where a value after `=` or `:` starts and ends.
 
 use std::ops::Range;
+use std::sync::OnceLock;
+
+use regex::Regex;
 
 /// The signs that can end a value without quotes.
 pub(crate) const CLOSING: &[char] = &[',', ';', ')', ']', '}', '"', '\''];
@@ -38,6 +41,28 @@ impl<'a> Unquoted<'a> {
         }
         start..self.end
     }
+}
+
+/// Whether a value without quotes is a call in program code: `name.method(` or
+/// `name::method(`, with only names, numbers and more calls after it. A quote is
+/// not allowed, because `Secret::new("...")` holds the secret itself.
+///
+/// A single `:` or `=` is not allowed either. So the check ends before the value
+/// of the next name, which keeps the time linear for `token:a.b(token:a.b(...`.
+pub(crate) fn is_call(value: &str) -> bool {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        let name = "[A-Za-z_][A-Za-z0-9_]*";
+        let path = format!(r"{name}(?:(?:\.|::){name})*");
+        let argument = format!("[&*!]*(?:{path}|[0-9]+)");
+        let arguments = format!("(?:{argument}(?:,{argument})*)?");
+        let after = format!(r"(?:\)|\?|\.{path}|,{argument})*");
+        Regex::new(&format!(
+            r"^{name}(?:(?:\.|::){name})+(?:\({arguments}{after})+[,;)\]}}]*$"
+        ))
+        .unwrap()
+    })
+    .is_match(value)
 }
 
 /// Whether no value continues with `rest`, the text after a closing sign.

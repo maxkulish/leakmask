@@ -44,17 +44,27 @@ let clean = scan.redact("****");
 
 Findings, errors and `Debug` output hold positions and counts, not the scanned text. The result of `redact` holds every secret that the scanner did not find.
 
-## What version 0.2 finds
+## What version 0.3 finds
 
 - Tokens of AWS, Google, GitHub, GitLab, Slack, Stripe, Anthropic, OpenAI and xAI.
 - Values of 8 or more characters after `password`, `secret`, `token`, `api_key`, `access_key` or `private_key`, followed by `=` or `:`. In quotes, 7 characters are enough. Every such value in a line is found, also in JSON inside a JSON string.
 - Random-looking values of 16 or more characters in `NAME = value` at the start of a line.
 
-A quoted value keeps both quotes, so JSON stays valid after redaction. Everything that version 0.1 hides is still hidden, except those quotes.
+These are not replaced:
 
-## Known limits of version 0.2
+- UUIDs, hashes, numbers and words of only letters after an ordinary name.
+- A link without a random part. A hash or a UUID in a link counts as random. A link with a login, such as `scheme://user:password@host`, is judged as a whole.
+- A number after `token` or a key name, such as `max_tokens: 1000000000`. After `password` and `secret` it is replaced, see the limits below.
+- A call after a sensitive name, such as `token = lexer.next_token()`. With a quote in the arguments, as in `Secret::new("...")`, or with other text after it, it is replaced.
+- An `sk-` name without a digit.
 
-- **Harmless text that is replaced.** Examples: `cabinet_id: 1234567890123456`, `Link: https://example.com/a/b`, `max_tokens: 1000000000`. [`tests/known_defects.rs`](tests/known_defects.rs) records each case with its current and its proposed result. The next version fixes them.
+A quoted value keeps both quotes, so JSON stays valid after redaction.
+
+## Known limits of version 0.3
+
+- **Harmless text that is replaced.** After an ordinary name, a value of 16 or more characters can look random and be harmless. Examples: `status = workflow_started_twice`, `path = docs/reviews/2026-report.md`, `files = Vec<IgnorePattern>`. This is most of what the scanner replaces in source code.
+- **Secrets in a harmless form.** A numeric token, a random value of only letters after an ordinary name, a short secret in a link and an unquoted password of the form `name.method(` stay visible.
+- **A number without quotes inside a line.** The number in `export DB_PASSWORD=12345678` stays visible. It is replaced in quotes, or when the name starts the line.
 - **Too much text is replaced after an unquoted value.** `,` `;` `)` and quotes are common in passwords, so they end a value only before a space, the end of the text, another closing sign or `name=`. In `f(password=abcdefgh,other)` the word `other` is replaced too.
 - **An unquoted value ends too early at `]` or `}`.** The rest of a password with such a sign stays visible.
 - **Random values after an ordinary name.** Without quotes, such a value ends at the first comma, and the rest stays visible.
