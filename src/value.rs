@@ -110,12 +110,12 @@ enum Closing {
 /// quote after an even number of them ends that string.
 fn closing(mut backslashes: usize, level: u32) -> Closing {
     for _ in 0..level {
-        if backslashes % 2 == 0 {
+        if backslashes.is_multiple_of(2) {
             return Closing::OuterString;
         }
         backslashes /= 2;
     }
-    if backslashes % 2 == 0 {
+    if backslashes.is_multiple_of(2) {
         Closing::Value
     } else {
         Closing::None

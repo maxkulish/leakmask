@@ -142,3 +142,14 @@ fn unquoted_values_continue_over_a_sign_inside_them() {
         ("x {password=abcdefgh}/tail", "x {password=****}/tail"),
     ]);
 }
+
+/// Each value here reaches the end of the text. Reading every one of them again
+/// would take minutes instead of a moment.
+#[test]
+fn many_names_in_one_long_line_take_linear_time() {
+    let scanner = Scanner::new().unwrap();
+    for unit in ["token:", "!auth=Zx9Q2mLkP0wEr5Ty8UiO", "token:\\\""] {
+        let text = unit.repeat(300_000 / unit.len());
+        assert!(!scanner.scan(&text).is_clean(), "{unit}");
+    }
+}
