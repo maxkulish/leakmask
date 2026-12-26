@@ -10,9 +10,9 @@ Release 0.3 fixed the six known cases of harmless text, but they are rare in rea
 | What 0.3 still replaces | gcm | 7 other repositories |
 |---|---|---|
 | Entropy pass, all | 3,249 | 13,875 |
-| - words joined by signs: names, paths, calls, types | 2,845 | 12,547 |
+| - words joined by signs: names, paths, calls, types | 2,831 | 12,243 |
 | - dates with a time | 179 | 163 |
-| - other text | 225 | 1,165 |
+| - other text | 239 | 1,469 |
 | After a sensitive name (`token`, `secret`, ...) | 384 | 2,701 |
 | Provider rules | 40 | 21 |
 
@@ -27,12 +27,14 @@ Entropy looks at the set of characters, and a long name has many different ones.
 | Step | Class | Rule | What can become visible |
 |---|---|---|---|
 | 1 | Words joined by signs | see below | a passphrase of plain words after an ordinary name |
-| 2 | Dates | the whole value is an ISO 8601 date, with or without a time | none known |
-| 3 | After a sensitive name | a number with `_` between groups of three digits, under the same condition as other numbers; an unquoted path of words with `::` | an unquoted password of exactly that form |
+| 2 | Dates | in the entropy pass only: the whole value is an ISO 8601 date, with or without a time | none known |
+| 3 | After a sensitive name | a number with `_` between groups of three digits, where the same pass already accepts the same number without `_`; an unquoted path of words with `::` | an unquoted password of exactly that form |
 
 Step 1 is for the entropy pass only. A value is harmless if all of these are true:
 
-1. It has a sign between its words, and none of `=`, `@`, `%`, `+`, `://` or a single `:`. A line number at the end is allowed.
+1. It has a sign between two words, and none of `=`, `@`, `%`, `+`, `://` or a single `:`. A line number at the end is allowed.
+   - A sign is a character that is not a letter or a digit. A part is the text between signs. A word here is a part with at least one letter.
+   - The value must have two such words. A sign only at the start or the end, as in `{sidebarCollapsed}`, is not enough. A line number does not count.
 2. The mean length of its runs is 3 or more, and no number has more than 4 digits.
 3. Each part of 6 or more characters is a word on its own: letters with a mean run of 3 or more, and digits only at its start or end. A readable prefix therefore cannot cover a random part.
 4. At most one part mixes letters and digits, and no long part has 5 consonants in a row.
@@ -41,32 +43,38 @@ Step 1 is for the entropy pass only. A value is harmless if all of these are tru
 
 ## Expected result
 
-An estimate from a prototype of steps 1 and 2 on the findings that 0.3 leaves. It does not include condition 6, which lowers the gain.
+An estimate: the real 0.3 scanner gives the findings, and a prototype of steps 1 and 2 with all six conditions decides which of them stay.
 
 | | gcm | 7 other repositories |
 |---|---|---|
 | Entropy findings, 0.3 | 3,249 | 13,875 |
-| Entropy findings after steps 1 and 2 | 225 | 1,165 |
+| Entropy findings after steps 1 and 2 | 239 | 1,469 |
 | Step 3 removes, at most | 96 | 77 |
 
-The same prototype on 60,000 random values of each form. The number is how many of 100,000 would become visible:
+### Random values that become visible
 
-| Random value | Without conditions 3 and 4 | With them |
-|---|---|---|
-| 24 characters of base64url | 206 | 15 |
-| 32 characters of base64url | 188 | 1 |
-| 24 characters of base64 | 71 | 10 |
-| 16 printable characters | 146 | 76 |
-| 16 lowercase letters, digits, `-` and `_` | 9,153 | 978 |
-| 24 lowercase letters, digits, `-` and `_` | 8,413 | 88 |
-| 16 letters and signs, no digit | 8,180 | 2,238 |
-| a prefix and 24 lowercase letters and digits | 24,026 | 10 |
-| a service name and 16 lowercase letters and digits | 72,808 | 361 |
-| generated passwords in groups (6-6-6 and 4-4-4-4) | 0 | 0 |
+The input is fixed. `scripts/random-values.py` writes 60,000 lines `SETTING=<value>` for each of 25 forms, and the name of the form is the seed. The script prints the SHA-256 of each file. The SHA-256 of that whole output is `1719416f43683ffd0c2a4fc07c2d159e7da41aa6e91f5ecf6bea88ccc0c41143`.
+
+A value is **newly exposed** if 0.4 shows at least one of its characters that 0.3 hides. The table has raw counts of 60,000 values, not rates. The 0.3 side is the real scanner, and the 0.4 side is the prototype on its findings.
+
+| Form | Characters in the value | Hidden by 0.3, at least in part | Newly exposed |
+|---|---|---|---|
+| base64url | 16 / 20 / 24 / 32 / 43 | 57,928 / 59,093 / 59,607 / 59,920 / 59,989 | 81 / 35 / 8 / 0 / 0 |
+| base64 | 16 / 24 / 32 / 44 | 57,913 / 59,578 / 59,929 / 59,999 | 37 / 6 / 0 / 0 |
+| lowercase letters, digits, `-` and `_` | 16 / 20 / 24 / 32 | 59,715 / 59,821 / 59,810 / 59,785 | 547 / 199 / 50 / 3 |
+| letters and `-`, `_`, `.`, `!`, no digit | 16 / 20 / 24 / 32 | 41,368 / 46,357 / 49,829 / 54,561 | 1,111 / 760 / 417 / 157 |
+| printable ASCII | 16 / 20 / 24 | 35,497 / 36,471 / 36,268 | 22 / 5 / 4 |
+| `acme_` and letters and digits | 24 after the prefix | 60,000 | 29 |
+| `acme_live_` and lowercase letters and digits | 24 after the prefix | 59,602 | 5 |
+| `internal-service_` and lowercase letters and digits | 16 after the prefix | 59,297 | 201 |
+| generated password, 6-6-6 | 20 | 59,620 | 0 |
+| generated password, 4-4-4-4 | 19 | 55,778 | 0 |
+
+A small count says little about the true rate: 0 of 60,000 only means less than about 5 of 100,000, with 95% confidence. The check before the merge therefore compares counts on the same input and does not use rates.
 
 Known provider tokens and values after `token`, `secret`, `password` and the key names do not depend on step 1.
 
-The highest remaining risk is a short random value without digits. Release 0.3 already accepts a similar one: a value of only letters.
+The highest measured risk is a random value without digits: 1,111 of 60,000 with 16 characters. Release 0.3 already accepts a similar one: a value of only letters.
 
 ## Not in this plan
 
@@ -76,9 +84,21 @@ The highest remaining risk is a short random value without digits. Release 0.3 a
 ## Checks before the merge
 
 1. Every known secret in the tests stays hidden, and each condition of step 1 has a test that fails without it.
-2. The table of random values is measured again with the real code. No form is worse than in this plan by more than a tenth.
+2. Newly exposed random values, on the files of `scripts/random-values.py` with the SHA-256 above.
+   - One tool runs the real 0.3 scanner (`b966f64`) and the real 0.4 scanner on each line and counts the newly exposed values.
+   - No count of the 25 forms is higher than in the table. There is no tolerance, because the input is the same.
+   - A higher count means that the code and this plan differ. The code is corrected, or the owner accepts the new count.
 3. The comparison on real diffs, 0.3 against 0.4: nothing new is hidden, and each text that is no longer hidden belongs to a class of this plan. A second implementation of the classes checks that.
-4. Every distinct value that becomes visible and has a digit in a long part, or a word such as `key` or `auth`, is read. Of the others, 500 are read at random.
+4. Every distinct value that becomes visible and has a digit in a long part, or a word such as `key` or `auth`, is read. Of the others, 500 are read at random. A confirmed credential among them is a stop, see below.
 5. The time stays linear on long lines.
 
-**Stop:** the owner merges, and then decides whether gcm takes 0.4. gcm can go from 0.2 to 0.4 directly.
+## Stop: a real credential becomes visible
+
+If a check finds a value that 0.3 hides and 0.4 shows, and it is confirmed as a real credential, release 0.4 is not recommended for merge. This holds even if the value meets every condition of step 1 and all tests pass. There are two ways to continue:
+
+1. The rule is corrected, and a regression test covers the form with an invented value, never with the real one. Checks 1 to 5 run again.
+2. The owner sees that specific exposure and accepts it explicitly. The value is not written in a public text. The acceptance covers that exposure only.
+
+## After the checks
+
+The owner merges, and then decides whether gcm takes 0.4. gcm can go from 0.2 to 0.4 directly.
