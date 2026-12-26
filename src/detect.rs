@@ -7,7 +7,8 @@
 //!    sensitive name accepts a value by its length. Any other name also needs a
 //!    normalized entropy above the floor of the value's character class, and
 //!    UUIDs and hashes are left out.
-//! 3. **Keyword**: a sensitive word anywhere in a line, followed by `=` or `:`.
+//! 3. **Keyword**: each sensitive word in a line, followed by `=` or `:`. A value of
+//!    only digits without quotes is left out.
 //!
 //! No pass reads a path, a diff header or an allow comment.
 
@@ -19,6 +20,7 @@ use regex::Regex;
 use crate::entropy::{has_random_part, normalized_entropy, Charset};
 use crate::rules::RuleSet;
 use crate::scan::{Category, Detector, Finding};
+use crate::value::quoted;
 
 /// Minimum value length before the generic detector computes entropy.
 const GENERIC_MIN_LEN: usize = 16;
@@ -60,8 +62,14 @@ fn rule_findings<'a>(text: &str, rules: &'a RuleSet, out: &mut Vec<Finding<'a>>)
             if rule.min_digits.is_some_and(|min| digits < min as usize) {
                 continue;
             }
+            let mut range = m.range();
+            if rule.category == Category::NamedCredential {
+                if let Some(value) = value_in_quotes(text, range.start) {
+                    range = value;
+                }
+            }
             out.push(Finding {
-                range: m.range(),
+                range,
                 category: rule.category,
                 detector: Detector::Rule,
                 rule_id: Some(&rule.id),
@@ -81,23 +89,18 @@ fn line_findings(text: &str, out: &mut Vec<Finding<'_>>) {
                 rule_id: None,
             });
         };
-        if let Some((value, ident)) = assignment_value(line) {
-            if let Some((category, detector)) = classify_assignment(&line[value.clone()], &ident) {
-                push(value, category, detector);
-            }
+        if let Some((value, category, detector)) = assignment_value(line) {
+            push(value, category, detector);
         }
-        if let Some(value) = keyword_value(line) {
-            if line[value.clone()].chars().count() >= KEYWORD_MIN_LEN {
-                push(value, Category::NamedCredential, Detector::Keyword);
-            }
+        for value in keyword_values(line) {
+            push(value, Category::NamedCredential, Detector::Keyword);
         }
         offset += line.len();
     }
 }
 
 /// The assignment matcher: `IDENT = value` / `IDENT: value`, tolerating a
-/// leading diff `+`/`-`/indentation. Returns the value's in-line byte range
-/// and the lowercased identifier.
+/// leading diff `+`/`-`/indentation. Group 2 is the first word of the value.
 fn assignment_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -106,87 +109,86 @@ fn assignment_re() -> &'static Regex {
     })
 }
 
-fn assignment_value(line: &str) -> Option<(Range<usize>, String)> {
+/// The secret value of an assignment, its category and its detector.
+fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
     let caps = assignment_re().captures(line)?;
     let ident = caps.get(1)?.as_str().to_ascii_lowercase();
-    let value = caps.get(2)?;
-    Some((value.start()..value.end(), ident))
-}
+    // The first word of a quoted value. Entropy judges this part alone, because
+    // the whole text of a string is often a sentence.
+    let word = caps.get(2)?;
+    let whole = value_in_quotes(line, word.start());
 
-/// Whether the value of an assignment is a secret, and which kind.
-fn classify_assignment(value: &str, ident: &str) -> Option<(Category, Detector)> {
-    let len = value.chars().count();
-    if ident_is_sensitive(ident) {
+    if ident_is_sensitive(&ident) {
         // A named credential needs only modest length and no entropy.
-        return (len >= KEYWORD_MIN_LEN)
-            .then_some((Category::NamedCredential, Detector::NamedAssignment));
+        let value = whole.unwrap_or(word.range());
+        return (line[value.clone()].chars().count() >= KEYWORD_MIN_LEN).then_some((
+            value,
+            Category::NamedCredential,
+            Detector::NamedAssignment,
+        ));
     }
-    if len < GENERIC_MIN_LEN || is_structural_fp(value) {
+    let word = word.as_str();
+    if word.chars().count() < GENERIC_MIN_LEN
+        || is_structural_fp(word)
+        || normalized_entropy(word) < Charset::classify(word).normalized_floor()
+    {
         return None;
     }
-    (normalized_entropy(value) >= Charset::classify(value).normalized_floor())
-        .then_some((Category::HighEntropy, Detector::EntropyAssignment))
+    let value = match whole {
+        Some(whole) => {
+            let text = &line[whole.clone()];
+            let len = text.find(char::is_whitespace).unwrap_or(text.len());
+            whole.start..whole.start + len
+        }
+        None => caps.get(2)?.range(),
+    };
+    Some((value, Category::HighEntropy, Detector::EntropyAssignment))
 }
 
-/// Finds the first word of `SENSITIVE_KEYWORDS`, in the order of that list, that
-/// has a value after the next `=` or `:`. Returns the in-line range of the value.
-fn keyword_value(line: &str) -> Option<Range<usize>> {
-    let lower = line.to_ascii_lowercase();
-    for kw in SENSITIVE_KEYWORDS {
-        if let Some(kw_start) = lower.find(kw) {
-            // Find the next `=` or `:` after the keyword.
-            let after_kw = &line[kw_start + kw.len()..];
-            if let Some(sep_pos) = after_kw.find(['=', ':']) {
-                // Skip the separator and any whitespace after it.
-                let after_sep_raw = &after_kw[sep_pos + 1..];
-                let trimmed = after_sep_raw.trim_start();
-                let trimmed_bytes = after_sep_raw.len() - trimmed.len();
+/// The whole quoted value whose text starts at `start`, if a quote is before it.
+fn value_in_quotes(text: &str, start: usize) -> Option<Range<usize>> {
+    quoted(text, start.checked_sub(1)?)
+}
 
-                // Determine the value end: if quoted, find the closing quote;
-                // otherwise, find the next delimiter.
-                let value_end = if let Some(inner) = trimmed.strip_prefix('"') {
-                    // Find closing double-quote.
-                    inner.find('"').map(|pos| pos + 1).unwrap_or(trimmed.len())
-                } else if let Some(inner) = trimmed.strip_prefix('\'') {
-                    // Find closing single-quote.
-                    inner.find('\'').map(|pos| pos + 1).unwrap_or(trimmed.len())
-                } else {
-                    // Unquoted: up to whitespace, comma, semicolon, or bracket.
-                    trimmed
-                        .find(|c: char| {
-                            c.is_whitespace()
-                                || c == ','
-                                || c == ';'
-                                || c == '"'
-                                || c == '\''
-                                || c == ')'
-                                || c == ']'
-                                || c == '}'
-                        })
-                        .unwrap_or(trimmed.len())
-                };
+fn keyword_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(&format!("(?i-u:{})", SENSITIVE_KEYWORDS.join("|"))).unwrap())
+}
 
-                if value_end == 0 {
-                    continue;
-                }
-
-                // Skip if the value starts with a digit (likely a number,
-                // not a secret).
-                let value_str = &trimmed[..value_end];
-                if value_str
-                    .as_bytes()
-                    .first()
-                    .is_none_or(|b| b.is_ascii_digit())
-                {
-                    continue;
-                }
-
-                let value_start = kw_start + kw.len() + sep_pos + 1 + trimmed_bytes;
-                return Some(value_start..value_start + value_end);
-            }
+/// The in-line range of the value after each word of `SENSITIVE_KEYWORDS`: what
+/// follows the next `=` or `:`, if it is long enough and not a number without
+/// quotes.
+fn keyword_values(line: &str) -> Vec<Range<usize>> {
+    let mut values = Vec::new();
+    let mut last_sep = None;
+    for keyword in keyword_re().find_iter(line) {
+        // Two keywords before one separator have the same value.
+        if last_sep.is_some_and(|sep| sep >= keyword.end()) {
+            continue;
+        }
+        let Some(sep) = line[keyword.end()..].find(['=', ':']) else {
+            break;
+        };
+        let sep = keyword.end() + sep;
+        last_sep = Some(sep);
+        let start = line.len() - line[sep + 1..].trim_start().len();
+        // The opening quote counts, so a quoted value needs one character less.
+        let (value, min) = match quoted(line, start) {
+            Some(value) => (value, KEYWORD_MIN_LEN - 1),
+            None => (start..start + unquoted_len(&line[start..]), KEYWORD_MIN_LEN),
+        };
+        let text = &line[value.clone()];
+        let is_number = min == KEYWORD_MIN_LEN && text.bytes().all(|b| b.is_ascii_digit());
+        if text.chars().take(min).count() == min && !is_number {
+            values.push(value);
         }
     }
-    None
+    values
+}
+
+fn unquoted_len(text: &str) -> usize {
+    text.find(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '"' | '\'' | ')' | ']' | '}'))
+        .unwrap_or(text.len())
 }
 
 fn ident_is_sensitive(ident: &str) -> bool {

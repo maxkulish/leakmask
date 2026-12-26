@@ -45,3 +45,72 @@ fn provider_tokens_are_replaced_whole() {
         ),
     ]);
 }
+
+/// Several names in one line, and a value that starts with a digit.
+#[test]
+fn every_keyword_value_in_a_line_is_replaced() {
+    check(&[
+        // a short value after one keyword hides another keyword
+        (
+            r#"{"token": "x", "password": "hunter2hunter2"}"#,
+            r#"{"token": "x", "password": "****"}"#,
+        ),
+        // the same in the other order
+        (
+            r#"{"password": "hunter2hunter2", "token": "x"}"#,
+            r#"{"password": "****", "token": "x"}"#,
+        ),
+        // the same without quotes
+        (
+            "const password=abcdefgh token=x",
+            "const password=**** token=x",
+        ),
+        // one keyword value per line
+        (
+            r#"{"password":"firstfirst","token":"secondsecond","secret":"thirdthird"}"#,
+            r#"{"password":"****","token":"****","secret":"****"}"#,
+        ),
+        // the same keyword twice in a line
+        (
+            "a password=firstfirst b password=secondsecond",
+            "a password=**** b password=****",
+        ),
+        // a value inside a line that starts with a digit
+        ("x password=1hunter2hunter", "x password=****"),
+    ]);
+}
+
+/// Both quotes stay, also when they are escaped.
+#[test]
+fn quotes_stay_and_the_text_between_them_is_replaced() {
+    check(&[
+        // JSON inside a JSON string
+        (
+            r#"{"body":"{\"password\":\"hunter2hunter2\"}"}"#,
+            r#"{"body":"{\"password\":\"****\"}"}"#,
+        ),
+        // escaped quote in a JSON password
+        (
+            r#"{"password": "abcdefgh\"IJKLMNOP"}"#,
+            r#"{"password": "****"}"#,
+        ),
+        // the opening quote is replaced and the closing quote stays
+        (
+            r#"{"password": "hunter2hunter2"}"#,
+            r#"{"password": "****"}"#,
+        ),
+        // the opening quote counts for the length, as it did in version 0.1
+        (r#"password="hunter2""#, r#"password="****""#),
+        ("password=hunter2", "password=hunter2"),
+        // the first word decides, and the next words of a string stay
+        (
+            r#"x = "3cjcjg988jrskbxx,3cjc is a key""#,
+            r#"x = "**** is a key""#,
+        ),
+        // a value that only the generic rule finds
+        (
+            r#"x auth="Zx9Q2mLkP0wEr5Ty8UiO, tail" y"#,
+            r#"x auth="****" y"#,
+        ),
+    ]);
+}

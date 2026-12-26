@@ -24,6 +24,7 @@ mod detect;
 mod entropy;
 mod rules;
 mod scan;
+mod value;
 
 use std::fmt;
 
