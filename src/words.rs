@@ -17,6 +17,8 @@ const MAX_DIGITS: usize = 4;
 const LONG_PART: usize = 6;
 /// No long word has this many consonants in a row.
 const MAX_CONSONANTS: usize = 5;
+/// Random letters of one case have the same form as one long word.
+const MAX_LETTERS: usize = 15;
 /// A longer path is not checked, which keeps the time linear for
 /// `token::token::token::...`.
 const MAX_PATH_LEN: usize = 256;
@@ -85,8 +87,8 @@ pub(crate) fn is_date(value: &str) -> bool {
 
 /// Whether the characters of `text` have the order of words. Every long part
 /// must be a word, so a readable prefix cannot cover a random part.
-fn is_readable(text: &str) -> bool {
-    let (mut len, mut runs, mut mixed) = (0, 0, 0);
+pub(crate) fn is_readable(text: &str) -> bool {
+    let (mut len, mut count, mut mixed) = (0, 0, 0);
     for part in parts(text) {
         let digits = part.split(|c: char| !c.is_ascii_digit());
         if digits.map(str::len).max() > Some(MAX_DIGITS)
@@ -95,28 +97,31 @@ fn is_readable(text: &str) -> bool {
             return false;
         }
         len += part.chars().count();
-        runs += run_count(part);
+        count += runs(part).0;
         let has_digit = part.contains(|c: char| c.is_ascii_digit());
         mixed += usize::from(has_digit && part.contains(char::is_alphabetic));
     }
-    len >= MIN_MEAN_RUN * runs && mixed <= 1 && !has_equal_groups(text)
+    len >= MIN_MEAN_RUN * count && mixed <= 1 && !has_equal_groups(text)
 }
 
 /// Whether `value` is two or more words of only letters, such as
 /// `CampaignOverviewTable`. One long word is not enough, because random letters
 /// of one case have the same form.
 pub(crate) fn is_type_name(value: &str) -> bool {
-    value.chars().all(char::is_alphabetic) && run_count(value) >= 2 && is_word(value)
+    value.chars().all(char::is_alphabetic) && runs(value).0 >= 2 && is_word(value)
 }
 
-/// Letters in long runs, with digits only at the start or the end.
+/// Letters in long runs, but not too long, with digits only at the start or the
+/// end.
 fn is_word(part: &str) -> bool {
     let word = part.trim_matches(|c: char| c.is_ascii_digit());
     let is_consonant = |c: char| c.is_ascii_alphabetic() && !"aeiouyAEIOUY".contains(c);
     let consonants = word.split(|c| !is_consonant(c)).map(str::len).max();
+    let (count, longest) = runs(word);
     !word.is_empty()
         && word.chars().all(char::is_alphabetic)
-        && word.chars().count() >= MIN_MEAN_RUN * run_count(word)
+        && word.chars().count() >= MIN_MEAN_RUN * count
+        && longest <= MAX_LETTERS
         && consonants < Some(MAX_CONSONANTS)
 }
 
@@ -145,9 +150,9 @@ fn parts(text: &str) -> impl Iterator<Item = &str> {
         .filter(|part| !part.is_empty())
 }
 
-/// The number of runs of one kind of character. A capital letter belongs to the
+/// The number of runs of one kind of character, and the length of the longest. A capital letter belongs to the
 /// small letters after it: `HTTPServer2` has the runs `HTTP`, `Server` and `2`.
-fn run_count(part: &str) -> usize {
+fn runs(part: &str) -> (usize, usize) {
     #[derive(Clone, Copy, PartialEq)]
     enum Kind {
         Capital,
@@ -155,38 +160,45 @@ fn run_count(part: &str) -> usize {
         Digit,
         Other,
     }
-    let mut count = 0;
+    let (mut count, mut len, mut longest) = (0, 0, 0);
     let (mut before, mut last) = (None, None);
     for c in part.chars() {
         let kind = match c {
-            'A'..='Z' => Kind::Capital,
-            'a'..='z' => Kind::Small,
             '0'..='9' => Kind::Digit,
+            _ if c.is_uppercase() => Kind::Capital,
+            _ if c.is_lowercase() => Kind::Small,
             _ => Kind::Other,
         };
-        let continues = last == Some(kind)
-            || last == Some(Kind::Capital) && kind == Kind::Small && before != last;
-        count += usize::from(!continues);
+        if last == Some(Kind::Capital) && kind == Kind::Small && before == last {
+            // The last capital letter starts this run.
+            (count, len) = (count + 1, 2);
+        } else if last == Some(kind) || last == Some(Kind::Capital) && kind == Kind::Small {
+            len += 1;
+        } else {
+            (count, len) = (count + 1, 1);
+        }
+        longest = longest.max(len);
         (before, last) = (last, Some(kind));
     }
-    count
+    (count, longest)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::run_count;
+    use super::runs;
 
     #[test]
     fn a_capital_letter_belongs_to_the_word_after_it() {
-        for (part, runs) in [
-            ("pushed", 1),
-            ("PushedRemote", 2),
-            ("HTTPServer2", 3),
-            ("aB3dE5", 6),
-            ("ключ", 1),
-            ("", 0),
+        for (part, expected) in [
+            ("pushed", (1, 6)),
+            ("PushedRemote", (2, 6)),
+            ("HTTPServer2", (3, 6)),
+            ("aB3dE5", (6, 1)),
+            ("ключ", (1, 4)),
+            ("НовыйКлюч", (2, 5)),
+            ("", (0, 0)),
         ] {
-            assert_eq!(run_count(part), runs, "{part}");
+            assert_eq!(runs(part), expected, "{part}");
         }
     }
 }

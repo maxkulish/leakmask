@@ -7,6 +7,7 @@ Each form gets one file with 60,000 lines `SETTING=<value>`. The name of the for
 is its seed, so a changed name changes the values. The script prints the SHA-256
 of each file.
 """
+import base64
 import hashlib
 import pathlib
 import random
@@ -43,6 +44,10 @@ def fixed(alphabet, length, prefix=""):
     return lambda: prefix + pick(alphabet, length)
 
 
+def link_query(size):
+    return lambda: "https://q7.example/h?sig=" + base64.b64encode(random.randbytes(size)).decode()
+
+
 FORMS = {
     **{f"alnum62+-_ (base64url) {n}": fixed(ALNUM + "-_", n) for n in (16, 20, 24, 32, 43)},
     **{f"base64 +/ {n}": fixed(ALNUM + "+/", n) for n in (16, 24, 32, 44)},
@@ -57,6 +62,10 @@ FORMS = {
     **{f"letters lower {n}": fixed(string.ascii_lowercase, n) for n in (16, 20, 24, 32)},
     "letters upper 16": fixed(string.ascii_uppercase, 16),
     "letters Cyrillic 16": fixed(CYRILLIC, 16),
+    **{f"app_ + {n} lower": fixed(string.ascii_lowercase, n, "app_") for n in (12, 16, 24)},
+    "app_ + 16 Cyrillic": fixed(CYRILLIC, 16, "app_"),
+    "8_8 lower": lambda: pick(string.ascii_lowercase, 8) + "_" + pick(string.ascii_lowercase, 8),
+    **{f"link query base64 {n} bytes": link_query(n) for n in (20, 32)},
 }
 
 

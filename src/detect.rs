@@ -25,7 +25,7 @@ use crate::entropy::{has_random_part, normalized_entropy, Charset};
 use crate::rules::RuleSet;
 use crate::scan::{Category, Detector, Finding};
 use crate::value::{is_call, quoted, Unquoted, CLOSING};
-use crate::words::{is_date, is_path, is_type_name, is_words};
+use crate::words::{is_date, is_path, is_readable, is_type_name, is_words};
 
 /// Minimum value length before the generic detector computes entropy.
 const GENERIC_MIN_LEN: usize = 16;
@@ -146,8 +146,8 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         let is_quoted = whole.is_some();
         let value = whole.unwrap_or_else(|| unquoted.read(word.start()));
         let text = &line[value.clone()];
-        let harmless =
-            is_number(text) && !can_be_number(&ident) || !is_quoted && is_code(line, &value);
+        let harmless = is_number(text, is_quoted) && !can_be_number(&ident)
+            || !is_quoted && is_code(line, &value);
         return (text.chars().count() >= KEYWORD_MIN_LEN && !harmless).then_some((
             value,
             Category::NamedCredential,
@@ -171,6 +171,7 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
     if is_date(text)
         || can_be_words && (is_plain(text) || is_words(text))
         || link_parts(text).is_some_and(|mut parts| !parts.any(is_random))
+            && !has_random_query(text)
     {
         return None;
     }
@@ -210,14 +211,14 @@ fn keyword_values(line: &str) -> Vec<Range<usize>> {
         // The opening quote counts, so a quoted value needs one character less.
         let (value, min, harmless) = match quoted(line, start) {
             Some(value) => {
-                let harmless = is_number(&line[value.clone()]) && !can_be_number(&name);
+                let harmless = is_number(&line[value.clone()], true) && !can_be_number(&name);
                 (value, KEYWORD_MIN_LEN - 1, harmless)
             }
             None => {
                 let value = unquoted.read(start);
                 let text = &line[value.clone()];
                 let harmless = is_digits(text)
-                    || is_number(text) && !can_be_number(&name)
+                    || is_number(text, false) && !can_be_number(&name)
                     || is_code(line, &value);
                 (value, KEYWORD_MIN_LEN, harmless)
             }
@@ -251,12 +252,13 @@ fn is_digits(value: &str) -> bool {
     rest.len() < value.len() && rest.chars().all(|c| CLOSING.contains(&c))
 }
 
-/// Only digits, or groups of three digits as in `1_048_576`, with or without
-/// closing signs after them.
-fn is_number(value: &str) -> bool {
+/// Only digits, or groups of three digits as in `1_048_576`. Closing signs after
+/// them belong to a quoted value, but not to an unquoted one.
+fn is_number(value: &str, is_quoted: bool) -> bool {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"^(?:[0-9]+|[0-9]{1,3}(?:_[0-9]{3})+)[,;)\]}"']*$"#).unwrap())
-        .is_match(value)
+    let closing: &[char] = if is_quoted { &[] } else { CLOSING };
+    RE.get_or_init(|| Regex::new("^(?:[0-9]+|[0-9]{1,3}(?:_[0-9]{3})+)$").unwrap())
+        .is_match(value.trim_end_matches(closing))
 }
 
 /// A number, or a type name with or without closing signs after it.
@@ -268,13 +270,30 @@ fn is_disordered(value: &str) -> bool {
     normalized_entropy(value) >= Charset::classify(value).normalized_floor()
 }
 
+/// Whether a text inside a link is long enough and random.
+fn is_secret(value: &str) -> bool {
+    value.chars().count() >= GENERIC_MIN_LEN && !is_plain(value) && is_disordered(value)
+}
+
 /// Whether a part of a link, or a word of it, is a secret on its own. Hashes
 /// and UUIDs count, because the secret of a webhook link can have that form.
 fn is_random(part: &str) -> bool {
-    let is_secret = |value: &str| {
-        value.chars().count() >= GENERIC_MIN_LEN && !is_plain(value) && is_disordered(value)
-    };
-    is_secret(part) || part.split(WORD_SIGNS).any(is_secret) || uuid_re().is_match(part)
+    is_secret(part)
+        || part
+            .split(WORD_SIGNS)
+            .any(|word| is_secret(word) || pure_hex_hash(word))
+        || uuid_re().is_match(part)
+}
+
+/// Whether a link has a query value in Base64 that is random as a whole. Its `/`
+/// can leave only short parts.
+fn has_random_query(link: &str) -> bool {
+    let is_base64 = |c: char| c.is_ascii_alphanumeric() || "+/=-_".contains(c);
+    link.split(['?', '&', '#']).skip(1).any(|field| {
+        let value = field.split_once('=').map_or(field, |(_, value)| value);
+        let value = value.trim_end_matches(CLOSING);
+        value.chars().all(is_base64) && !is_readable(value) && is_secret(value)
+    })
 }
 
 /// The parts of a link, or `None` for other text and for a link with a login

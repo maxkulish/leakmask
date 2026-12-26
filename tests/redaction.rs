@@ -154,7 +154,11 @@ fn harmless_text_stays() {
         // code identifier
         "component = CampaignOverviewTable",
         "component = CampaignOverviewTable;",
+        "component = НовыйОбзорПланаНаГод",
         "Link: https://example.com/a/CampaignOverviewTable",
+        "Link: https://q7.dev/a?next=/Workflow/ProjectDashboard/SummaryView",
+        "Link: https://q7.dev/Workflow/Board?campaign=1234567890123456",
+        "Link: https://q7.dev/Workflow/Board?from=2026-12-28T19:45:37.845Z",
         // number after a sensitive name
         "max_tokens: 1000000000",
         "max_tokens = 1000000000;",
@@ -175,6 +179,7 @@ fn harmless_text_stays() {
 fn names_paths_code_and_dates_stay() {
     for text in [
         "status = workflow_started_twice",
+        "status = workflow_internationally_shared",
         "status = workflow_started_twice2,",
         "path = docs/reviews/2026-report.md",
         "file: src/redaction/entropy.rs:128-140",
@@ -208,6 +213,9 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
         ),
         // only letters after a sensitive name
         ("password = CampaignOverview", "password = ****"),
+        // closing signs inside the quotes belong to the value
+        (r#"API_KEY="826413;)""#, r#"API_KEY="****""#),
+        (r#"{"token":"56827190]"}"#, r#"{"token":"****"}"#),
         // a number is only the first part of the value
         (r#"id = "1234567890123456'hunter2'""#, r#"id = "****""#),
         // links with a random part, with a hash and with a login
@@ -216,6 +224,15 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
             "Hook: ****",
         ),
         ("Hook: https://q7.example/v1/kaeqiruotaxomeqe", "Hook: ****"),
+        (
+            "Hook: https://q7.example/x?sig=c14a2a6a66c466652426ac7c33004ccc&v=Zk4Lm8-QPnR",
+            "Hook: ****",
+        ),
+        // Base64 in a query, with `/` between short parts
+        (
+            "Hook: https://q7.example/h?url.sig=VN/1Z2GMQIu/wUK9PdHBibEGQSk=;",
+            "Hook: ****",
+        ),
         (
             "Hook: https://hooks.example.com/services/T01234567/AbCd1fGh2jKlMn3pQrStUvWx",
             "Hook: ****",
@@ -283,7 +300,14 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=kaeqiruotaxomeqe",
         "SETTING=KAEQIRUOTAXOMEQE;",
         "SETTING=Kaeqiruotaxomeqe",
+        "SETTING=kaeqiruotaxomeq;",
         "SETTING=йцукенгшщзхфывапр",
+        "SETTING=kaeqiruötaxomeqe",
+        // the same beside a word
+        "SETTING=app_kaeqiruotaxomeqe",
+        "SETTING=app-KAEQIRUOTAXOMEQE",
+        "SETTING=kaeqiruotaxomeqe_app",
+        "SETTING=app_йцукенгшщзхфывапр",
         // a long number beside a word
         "SETTING=48213sidebarPanelLamp",
         // a readable prefix before a random part
