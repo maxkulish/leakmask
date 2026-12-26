@@ -44,7 +44,7 @@ let clean = scan.redact("****");
 
 Findings, errors and `Debug` output hold positions and counts, not the scanned text. The result of `redact` holds every secret that the scanner did not find.
 
-## What version 0.3 finds
+## What version 0.4 finds
 
 - Tokens of AWS, Google, GitHub, GitLab, Slack, Stripe, Anthropic, OpenAI and xAI.
 - Values of 8 or more characters after `password`, `secret`, `token`, `api_key`, `access_key` or `private_key`, followed by `=` or `:`. In quotes, 7 characters are enough. Every such value in a line is found, also in JSON inside a JSON string.
@@ -52,19 +52,22 @@ Findings, errors and `Debug` output hold positions and counts, not the scanned t
 
 These are not replaced:
 
-- UUIDs, hashes, numbers and words of only letters after an ordinary name.
+- UUIDs, hashes, numbers, dates and words of only letters after an ordinary name.
+- Readable words joined by signs after an ordinary name: names, paths and code, such as `status = workflow_started_twice`, `path = docs/reviews/2026-report.md` and `files = Vec<IgnorePattern>`. After a name with `pass`, `pwd`, `credential`, `seed`, `mnemonic` or `phrase` they are replaced.
 - A link without a random part. A hash or a UUID in a link counts as random. A link with a login, such as `scheme://user:password@host`, is judged as a whole.
-- A number after `token` or a key name, such as `max_tokens: 1000000000`. After `password` and `secret` it is replaced, see the limits below.
+- A number after `token` or a key name, such as `max_tokens: 1000000000` or `1_000_000_000`. After `password` and `secret` it is replaced, see the limits below.
 - A call after a sensitive name, such as `token = lexer.next_token()`. With a quote in the arguments, as in `Secret::new("...")`, or with other text after it, it is replaced.
+- A `::` path of readable words after a sensitive name, such as `token = TokenKind::Identifier`, without quotes.
 - An `sk-` name without a digit.
 
 A quoted value keeps both quotes, so JSON stays valid after redaction.
 
-## Known limits of version 0.3
+## Known limits of version 0.4
 
-- **Harmless text that is replaced.** After an ordinary name, a value of 16 or more characters can look random and be harmless. Examples: `status = workflow_started_twice`, `path = docs/reviews/2026-report.md`, `files = Vec<IgnorePattern>`. This is most of what the scanner replaces in source code.
-- **Secrets in a harmless form.** A numeric token, a random value of only letters after an ordinary name, a short secret in a link and an unquoted password of the form `name.method(` stay visible.
-- **A number without quotes inside a line.** The number in `export DB_PASSWORD=12345678` stays visible. It is replaced in quotes, or when the name starts the line.
+- **Harmless text that is replaced.** After a sensitive name, almost every value of 8 or more characters is replaced, also a field such as `tokens = entry.prompt_tokens`. After an ordinary name, a name with short words or five consonants in a row, as in `HttpServer::DefaultTimeout`, can still look random. Three parts of the same length in a row, as in `src/user/auth/team/Login.tsx`, look like a generated password.
+- **A passphrase of plain words after an ordinary name.** `LOGIN=blue-river-stone-lamp` and `SSH_KEY=blue-river-stone-lamp` stay visible, because a name has the same form. A short random value can also look like words: 1.9% of 16 random letters and signs without a digit became visible in version 0.4, and 0.1% of 16 random base64url characters.
+- **Secrets in a harmless form.** A numeric token, a random value of only letters after an ordinary name, a short secret in a link and an unquoted password of the form `name.method(` or `name::name` stay visible.
+- **A number without quotes inside a line.** The number in `export DB_PASSWORD=12345678` stays visible. It is replaced in quotes, with `_` as in `12_345_678`, or when the name starts the line.
 - **Too much text is replaced after an unquoted value.** `,` `;` `)` and quotes are common in passwords, so they end a value only before a space, the end of the text, another closing sign or `name=`. In `f(password=abcdefgh,other)` the word `other` is replaced too.
 - **An unquoted value ends too early at `]` or `}`.** The rest of a password with such a sign stays visible.
 - **Random values after an ordinary name.** Without quotes, such a value ends at the first comma, and the rest stays visible.
