@@ -152,10 +152,10 @@ A review of the pull request found that the first version of this correction sti
 
 Two more reviews compared the complete change since 0.2. They found that the letters stay visible beside a word, and more errors:
 
-- **One long part.** A run of 16 or more letters of one case is not a word, also beside other words: `app_kaeqiruotaxomeqe`. A part with letters of two scripts is not a word.
-- **Links.** Each part of 8 or more characters must be readable, a number or a date, and a part of 16 or more must also not look random. Before, only parts of 16 or more were checked, and signs such as `/` and `.` can split a long secret into shorter ones.
+- **One long part.** A run of 16 or more letters of one case is not a word, also beside other words: `app_kaeqiruotaxomeqe`. A part with both ASCII and other letters is not a word, and the case of a letter is known in all scripts.
+- **Links.** Each part of 8 or more characters must be readable, a number or a date, and a part of 16 or more must also not look random. A value of 16 or more letters, digits and `+/=-_.` in a query must also be readable as a whole. Before, only parts of 16 or more were checked, and signs such as `/` and `.` can split a long secret into shorter ones.
 - **Closing signs in quotes.** `API_KEY="826413;)"` is not a number.
-- **Numbers after names of passphrases.** They are hidden also after a name with both kinds of words, such as `PWD_TOKEN`.
+- **Numbers after names of passphrases.** They are hidden also after a name with both kinds of words, such as `PWD_TOKEN`, and also inside a line.
 
 The script has seven more forms for this. The files of the first 31 are unchanged. The SHA-256 of the new output is `2387431aae0e2a8bc8440d158a88e81b6857a74265c16e61255d0947a8d175d6`.
 
@@ -168,7 +168,7 @@ The script has seven more forms for this. The files of the first 31 are unchange
 | Cyrillic letters, 16 characters | 59,273 | 0 |
 | `app_` and 16 / 24 lowercase letters | 11,511 / 4,127 | 0 / 0 |
 | `app_` and 16 Cyrillic letters | 59,898 | 0 |
-| link with a Base64 query value of 20 / 32 bytes | 5,776 / 504 | 26 / 0 |
+| link with a Base64 query value of 20 / 32 bytes | 5,776 / 504 | 4 / 0 |
 | `app_` and 12 lowercase letters | 19,307 | 19,307 |
 | two groups of 8 lowercase letters | 17,366 | 17,366 |
 

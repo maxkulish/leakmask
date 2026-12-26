@@ -178,6 +178,7 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
     if is_date(text)
         || can_be_words && (is_plain || is_words(text))
         || link_parts(text).is_some_and(|mut parts| !parts.any(is_random))
+            && !has_random_query(text)
     {
         return None;
     }
@@ -213,7 +214,10 @@ fn keyword_values(line: &str) -> Vec<Range<usize>> {
         let sep = keyword.end() + sep;
         last_sep = Some(sep);
         let start = line.len() - line[sep + 1..].trim_start().len();
-        let name = line[keyword.start()..sep].to_ascii_lowercase();
+        // The whole name, so `PWD_TOKEN` is the name of a password.
+        let before = line[..keyword.start()]
+            .trim_end_matches(|c: char| c.is_ascii_alphanumeric() || "_.-".contains(c));
+        let name = line[before.len()..sep].to_ascii_lowercase();
         // The opening quote counts, so a quoted value needs one character less.
         let (value, min, harmless) = match quoted(line, start) {
             Some(value) => {
@@ -272,15 +276,30 @@ fn is_disordered(value: &str) -> bool {
 }
 
 /// Whether a part of a link can be a secret. A part of 8 or more characters must
-/// be readable, a number or a date. From 16 characters on, it must also be a type
-/// name or not look random. Hashes and UUIDs count, because the secret of a
-/// webhook link can have that form.
+/// be readable, a number or a date. From 16 characters on, the part and each word
+/// in it must also be a type name or not look random. Hashes and UUIDs count,
+/// because the secret of a webhook link can have that form.
 fn is_random(part: &str) -> bool {
+    let is_secret =
+        |word: &str| word.len() >= GENERIC_MIN_LEN && !is_type_name(word) && is_disordered(word);
     part.len() >= LINK_PART_MIN_LEN
         && !is_digits(part)
         && !is_date(part)
-        && (!is_readable(part)
-            || part.len() >= GENERIC_MIN_LEN && !is_type_name(part) && is_disordered(part))
+        && (!is_readable(part) || is_secret(part) || part.split(WORD_SIGNS).any(is_secret))
+}
+
+/// Whether a link has a long value in its query that is not readable. Each part
+/// between its `/` or `.` can be too short for `is_random`.
+fn has_random_query(link: &str) -> bool {
+    let is_code = |c: char| c.is_ascii_alphanumeric() || "+/=-_.".contains(c);
+    link.split(['?', '&', '#']).skip(1).any(|field| {
+        let value = field.split_once('=').map_or(field, |(_, value)| value);
+        let value = value.trim_end_matches(CLOSING);
+        value.len() >= GENERIC_MIN_LEN
+            && value.chars().all(is_code)
+            && !is_digits(value)
+            && !is_readable(value)
+    })
 }
 
 /// The parts of a link, or `None` for other text and for a link with a login

@@ -87,7 +87,7 @@ pub(crate) fn is_date(value: &str) -> bool {
 
 /// Whether the characters of `text` have the order of words. Every long part
 /// must be a word, so a readable prefix cannot cover a random part. No part has
-/// letters of two scripts.
+/// both ASCII and other letters.
 pub(crate) fn is_readable(text: &str) -> bool {
     let (mut len, mut count, mut mixed) = (0, 0, 0);
     for part in parts(text) {
@@ -109,9 +109,10 @@ pub(crate) fn is_readable(text: &str) -> bool {
 
 /// Whether `value` is two or more words of only letters, such as
 /// `CampaignOverviewTable`. One long word is not enough, because random letters
-/// of one case have the same form.
+/// of one case have the same form. Only ASCII letters count, because
+/// `MAX_CONSONANTS` knows no others.
 pub(crate) fn is_type_name(value: &str) -> bool {
-    value.chars().all(char::is_alphabetic) && runs(value).0 >= 2 && is_readable(value)
+    value.chars().all(|c| c.is_ascii_alphabetic()) && runs(value).0 >= 2 && is_readable(value)
 }
 
 /// Letters in long runs, but not too long, with digits only at the start or the
@@ -160,8 +161,8 @@ fn runs(part: &str) -> (usize, usize) {
     for c in part.chars() {
         let kind = match c {
             '0'..='9' => Kind::Digit,
-            'A'..='Z' => Kind::Capital,
-            'a'..='z' => Kind::Small,
+            _ if c.is_uppercase() => Kind::Capital,
+            _ if c.is_lowercase() => Kind::Small,
             _ => Kind::Other,
         };
         if last == Some(Kind::Capital) && kind == Kind::Small && before == last {
@@ -190,7 +191,7 @@ mod tests {
             ("HTTPServer2", (3, 6)),
             ("aB3dE5", (6, 1)),
             ("ключ", (1, 4)),
-            ("НовыйКлюч", (1, 9)),
+            ("НовыйКлюч", (2, 5)),
             ("", (0, 0)),
         ] {
             assert_eq!(runs(part), expected, "{part}");
