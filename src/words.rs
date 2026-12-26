@@ -20,20 +20,31 @@ const MAX_CONSONANTS: usize = 5;
 /// A longer path is not checked, which keeps the time linear for
 /// `token::token::token::...`.
 const MAX_PATH_LEN: usize = 256;
+/// Groups of this length are a generated password also beside other text.
+/// Shorter ones occur in names, such as `add-new-row-button`.
+const LONG_GROUP: usize = 4;
 
 /// Whether `value` is two or more words with signs between them, such as
 /// `pushed_to_remote`, `docs/release.md:12` or `fs::write(root.join(`.
 ///
 /// `=`, `@`, `%`, `+` and a single `:` are not allowed: they belong to logins,
-/// links, encoded text and other assignments.
+/// links, encoded text and other assignments. Only a path to a file can have a
+/// line number after it, because `name:12345` can be a login.
 pub(crate) fn is_words(value: &str) -> bool {
     static LINE_NUMBER: OnceLock<Regex> = OnceLock::new();
+    static FILE: OnceLock<Regex> = OnceLock::new();
     let line_number =
         LINE_NUMBER.get_or_init(|| Regex::new(r":[0-9]{1,5}(?:-[0-9]{1,5})?[`,;).\]]*$").unwrap());
+    let file = FILE.get_or_init(|| Regex::new(r"/[^:]*\.[A-Za-z][A-Za-z0-9]{0,3}$").unwrap());
 
     // The first `:` of `name::path` is the sign of the assignment.
-    let text = value.strip_prefix(':').unwrap_or(value);
-    let text = line_number.find(text).map_or(text, |m| &text[..m.start()]);
+    let mut text = value.strip_prefix(':').unwrap_or(value);
+    if let Some(number) = line_number.find(text) {
+        text = &text[..number.start()];
+        if !file.is_match(text) {
+            return false;
+        }
+    }
     let words = parts(text).filter(|part| part.contains(char::is_alphabetic));
     words.count() >= 2
         && !text.replace("::", "").contains(['=', '@', '%', '+', ':'])
@@ -103,12 +114,17 @@ fn is_word(part: &str) -> bool {
 }
 
 /// Three or more groups of the same length, the form of a generated password
-/// such as `xxxx-xxxx-xxxx-xxxx`. Letters of another script that touch such a
-/// password do not belong to its groups.
+/// such as `xxxx-xxxx-xxxx-xxxx`. Long groups count also with other groups before
+/// or after them, as in `app-xxxxxx-xxxxxx-xxxxxx`. Letters of another script
+/// that touch such a password do not belong to its groups.
 fn has_equal_groups(text: &str) -> bool {
     let is_equal = |groups: Vec<&str>| {
-        let len = |group: &&str| group.chars().count();
-        groups.len() >= 3 && groups.iter().all(|group| len(group) == len(&groups[0]))
+        let lens: Vec<usize> = groups.iter().map(|group| group.chars().count()).collect();
+        let all_equal = lens.len() >= 3 && lens.iter().all(|len| *len == lens[0]);
+        all_equal
+            || lens
+                .windows(3)
+                .any(|w| w[0] >= LONG_GROUP && w[0] == w[1] && w[1] == w[2])
     };
     let ascii = text
         .split(|c: char| !c.is_ascii_alphanumeric())

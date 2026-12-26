@@ -1,6 +1,6 @@
 # Plan: keep names, paths and code visible
 
-**Status:** Approved on 2026-12-26. Implemented, see [Results](#results). The owner decides about the merge.
+**Status:** Approved on 2026-12-26. Implemented, see [Results](#results). Conditions 1, 5 and 6 and step 3 became stricter after a security review of the first version, see [Corrections](#corrections-after-the-first-version). The owner decides about the merge.
 **Scope:** release 0.4. It hides less text and adds no new kind of secret.
 
 ## The problem
@@ -28,22 +28,22 @@ Entropy looks at the set of characters, and a long name has many different ones.
 |---|---|---|---|
 | 1 | Words joined by signs | see below | a passphrase of plain words after an ordinary name |
 | 2 | Dates | in the entropy pass only: the whole value is an ISO 8601 date, with or without a time | none known |
-| 3 | After a sensitive name | a number with `_` between groups of three digits, where the same pass already accepts the same number without `_`; an unquoted path of words with `::` | an unquoted password of exactly that form |
+| 3 | After a sensitive name | a number with `_` between groups of three digits, where the same pass already accepts the same number without `_`, but not after `password` or `secret`; an unquoted path of words with `::` | an unquoted password of exactly that form |
 
 Step 1 is for the entropy pass only. A value is harmless if all of these are true:
 
-1. It has a sign between two words, and none of `=`, `@`, `%`, `+`, `://` or a single `:`. A line number at the end is allowed.
+1. It has a sign between two words, and none of `=`, `@`, `%`, `+`, `://` or a single `:`. A line number at the end is allowed after a path to a file: a `/`, and an extension of 1 to 4 characters.
    - A sign is a character that is not a letter or a digit. A part is the text between signs. A word here is a part with at least one letter.
    - The value must have two such words. A sign only at the start or the end, as in `{sidebarCollapsed}`, is not enough. A line number does not count.
 2. The mean length of its runs is 3 or more, and no number has more than 4 digits.
 3. Each part of 6 or more characters is a word on its own: letters with a mean run of 3 or more, and digits only at its start or end. A readable prefix therefore cannot cover a random part.
 4. At most one part mixes letters and digits, and no long part has 5 consonants in a row.
-5. It is not three or more groups of the same length. Generated passwords such as `xxxx-xxxx-xxxx-xxxx` have that form.
-6. The name before it does not contain `pass`, `pwd` or `credential`. `DB_PWD=blue.river.stone.lamp` stays hidden.
+5. It is not three or more groups of the same length. Groups of 4 or more characters also count with other groups before or after them, as in `app-xxxxxx-xxxxxx-xxxxxx`. Generated passwords such as `xxxx-xxxx-xxxx-xxxx` have that form.
+6. The name before it does not contain `pass`, `pwd`, `credential`, `seed`, `mnemonic` or `phrase`. `DB_PWD=blue.river.stone.lamp` stays hidden.
 
 ## Expected result
 
-An estimate: the real 0.3 scanner gives the findings, and a prototype of steps 1 and 2 with all six conditions decides which of them stay.
+An estimate from before the corrections: the real 0.3 scanner gives the findings, and a prototype of steps 1 and 2 with all six conditions decides which of them stay.
 
 | | gcm | 7 other repositories |
 |---|---|---|
@@ -109,18 +109,34 @@ Measured on 2026-12-26 with the real 0.3 scanner (`b966f64`) and the real 0.4 sc
 
 | Check | Result |
 |---|---|
-| 1. Known secrets, one test per condition | All tests pass. 32 changes to the code were tried, each of which removes or weakens one condition: 31 fail a test. The other one changes no output, because a second pass hides the same value. |
-| 2. Newly exposed random values | No count is higher than in the table. 24 of 25 are equal, and printable ASCII with 16 characters has 21 instead of 22. |
+| 1. Known secrets, one test per condition | All tests pass. 47 changes to the code were tried, each of which removes, weakens or moves one condition: 46 fail a test. The other one changes no output, because a second pass hides the same value. |
+| 2. Newly exposed random values | No count is higher than in the table. 21 of 25 are equal and 4 are lower by 1 or 2. The highest is 1,111. |
 | 3. Real diffs, 313 and 3,115 commits | Nothing new is hidden, and every text that is no longer hidden belongs to a class. The same holds for 1,500,000 generated texts. |
-| 4. Reading | 900 of 5,722 distinct values were read: all with a digit in a long part or a sensitive word in the value or in any name before it, and 500 others at random. None is a credential. |
-| 5. Time | Linear: 400 KB in one line take at most 55 ms. |
+| 4. Reading | 877 of 5,550 distinct values were read: all 377 with a digit in a long part or a sensitive word in the value or in any name before it, and 500 others at random. None is a credential. |
+| 5. Time | Linear: 400 KB in one line take at most 42 ms. |
 
 | Findings | gcm, 0.3 | gcm, 0.4 | 7 other repositories, 0.3 | 7 other repositories, 0.4 |
 |---|---|---|---|---|
-| Entropy pass | 3,249 | 246 | 13,875 | 1,472 |
+| Entropy pass | 3,249 | 317 | 13,875 | 1,792 |
 | After a sensitive name | 387 | 372 | 2,728 | 2,718 |
 | Provider rules | 40 | 40 | 21 | 21 |
 
-- The entropy counts are 7 and 3 higher than the estimate. Condition 5 is applied to groups of any length, as this plan says, and the prototype needed 4 characters.
+- The entropy counts are 78 and 323 higher than the estimate. The corrections below cause 71 and 320 of them. The rest comes from condition 5: it covers equal groups of any length, and the prototype needed 4 characters.
 - Step 3 removes 15 and 10 findings. The limits of 96 and 77 in the estimate also counted forms that this plan does not include.
 - A path of step 3 must consist of readable words, with conditions 2 to 5 of step 1.
+
+### Corrections after the first version
+
+A security review of the first version found four forms that 0.3 hides and that version showed. The checks above had missed the first two, because the 25 forms have no password with a prefix and no name with a number after `:`.
+
+| Form | Correction | Findings hidden again, of 15,064 |
+|---|---|---|
+| `app-hafzub-mukxyo-zavpyk` | condition 5: three equal groups in a row | 381 |
+| `stone-garden:48213` | condition 1: a line number only after a path to a file | 10 |
+| `WALLET_SEED=blue-river-stone-lamp` | condition 6: three more names | 0 |
+| `x DB_PASSWORD=12_345_678` | step 3: not after `password` or `secret` | 0 |
+
+- The corrections only hide more. On all inputs of checks 2 and 3, the corrected version shows no text that the first version hides.
+- More input for check 2: the 60,000 values of each generated password with `app-` before them, with `-prod` after them, and with `my_service-` and `-prod` around them. The first version showed 14,320 to 14,895 values of the form 6-6-6 and up to 47,920 of the form 4-4-4-4. The corrected version shows none.
+- 60,000 values of two words and a number, such as `stone.garden:48213`: the first version showed 49,380, and the corrected version shows none.
+- Names such as `SSH_KEY` and `LOGIN` still accept words, because `key`, `auth` and `login` would hide at least 150 harmless findings again.

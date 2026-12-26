@@ -177,6 +177,7 @@ fn names_paths_code_and_dates_stay() {
         "status = workflow_started_twice2,",
         "path = docs/reviews/2026-report.md",
         "file: src/redaction/entropy.rs:128-140",
+        "button = add-new-row-button-Width",
         "files = Vec<IgnorePattern>",
         "    std::fs::write(root.join(\"a\"))",
         "kind = RequestKind::DefaultTimeout",
@@ -262,6 +263,12 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=aB-dE-gH-Kx-mNo-Rt",
         "SETTING=release_20261_river",
         "SETTING=src/river/stone.rs:123456",
+        // a number after a name that is not a file
+        "SETTING=stone-garden:48213",
+        "SETTING=stone.garden:48213",
+        "SETTING=stone-river.lamp:48213",
+        "SETTING=team/stone.garden:48213",
+        "SETTING=stone-garden::4821",
         // a readable prefix before a random part
         "SETTING=garden-service_k7Qx9Z",
         "SETTING=garden_service_stone_qWeRtZ",
@@ -274,14 +281,22 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=abcd-efgh-ijkl-mnop",
         "SETTING=abc-def-ghi-jkl-mno",
         "SETTING=ключhafzuB-9mukxy-zavpyk",
+        "SETTING=app-hafzub-mukxyo-zavpyk",
+        "SETTING=hafzub-mukxyo-zavpyk-prod",
+        "SETTING=app-abcd-efgh-ijkl-mnop",
         // a passphrase after the name of one
         "SMTP_PASS=quick-horse-battery-lamp",
         "DB_PWD=blue.river.stone.lamp",
         "credentials: blue_river_stone_lamp",
+        "WALLET_SEED=blue-river-stone-lamp",
+        "MNEMONIC=blue-river-stone-lamp",
+        "RECOVERY_PHRASE=blue-river-stone-lamp",
         // not a date
         "SETTING=2026-13-28T19:45:37Z",
         // numbers after a sensitive name
         "password: 12_345_678",
+        "x DB_PASSWORD=12_345_678",
+        "f(client_secret: 12_345_678",
         "token: 12345_678",
         "token: 12_34_56_78",
         // paths after a sensitive name

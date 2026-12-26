@@ -9,7 +9,7 @@
 //!    hashes, numbers, dates, plain words, words joined by signs and links without
 //!    a random part are left out.
 //! 3. **Keyword**: each sensitive word in a line, followed by `=` or `:`. A value of
-//!    only digits without quotes is left out.
+//!    only digits without quotes is left out after every name.
 //!
 //! After a sensitive name, a call and a `::` path in program code are left out. A
 //! number is left out unless the name contains `password` or `secret`.
@@ -48,7 +48,7 @@ const SENSITIVE_KEYWORDS: &[&str] = &[
 
 /// Identifier substrings that keep words joined by signs hidden, because a
 /// passphrase has the same form.
-const PASSPHRASE_KEYWORDS: &[&str] = &["pass", "pwd", "credential"];
+const PASSPHRASE_KEYWORDS: &[&str] = &["pass", "pwd", "credential", "seed", "mnemonic", "phrase"];
 
 /// The findings of all passes, unsorted and with overlaps.
 pub(crate) fn findings<'a>(text: &str, rules: &'a RuleSet) -> Vec<Finding<'a>> {
@@ -190,7 +190,8 @@ fn keyword_re() -> &'static Regex {
 
 /// The in-line range of the value after each word of `SENSITIVE_KEYWORDS`: what
 /// follows the next `=` or `:`, if it is long enough and neither a number nor
-/// code. In quotes, a number counts after `password` and `secret`.
+/// code. After `password` and `secret`, a number counts if it is in quotes or has
+/// `_` between its digits.
 fn keyword_values(line: &str) -> Vec<Range<usize>> {
     let mut values = Vec::new();
     let mut unquoted = Unquoted::new(line, CLOSING);
@@ -206,16 +207,19 @@ fn keyword_values(line: &str) -> Vec<Range<usize>> {
         let sep = keyword.end() + sep;
         last_sep = Some(sep);
         let start = line.len() - line[sep + 1..].trim_start().len();
+        let name = line[keyword.start()..sep].to_ascii_lowercase();
         // The opening quote counts, so a quoted value needs one character less.
         let (value, min, harmless) = match quoted(line, start) {
             Some(value) => {
-                let name = line[keyword.start()..sep].to_ascii_lowercase();
                 let harmless = is_number(&line[value.clone()]) && !can_be_number(&name);
                 (value, KEYWORD_MIN_LEN - 1, harmless)
             }
             None => {
                 let value = unquoted.read(start);
-                let harmless = is_number(&line[value.clone()]) || is_code(line, &value);
+                let text = &line[value.clone()];
+                let harmless = is_digits(text)
+                    || is_number(text) && !can_be_number(&name)
+                    || is_code(line, &value);
                 (value, KEYWORD_MIN_LEN, harmless)
             }
         };
