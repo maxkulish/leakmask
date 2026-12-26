@@ -153,7 +153,7 @@ A review of the pull request found that the first version of this correction sti
 Two more reviews compared the complete change since 0.2. They found that the letters stay visible beside a word, and more errors:
 
 - **One long part.** A run of 16 or more letters of one case is not a word, also beside other words: `app_kaeqiruotaxomeqe`. A part with both ASCII and other letters is not a word, and the case of a letter is known in all scripts.
-- **Links.** Each part of 8 or more characters must be readable, a number or a date, and a part of 16 or more must also not look random. A value of 16 or more letters, digits and `+/=-_.` in a query must also be readable as a whole. Before, only parts of 16 or more were checked, and signs such as `/` and `.` can split a long secret into shorter ones.
+- **Links.** Each part of 8 or more characters must be readable, a number or a date, and a part of 16 or more must also not look random. A value of 16 or more letters, digits and `+/=-_.%~` in a query must also be readable as a whole. Before, only parts of 16 or more were checked, and signs such as `/` and `.` can split a long secret into shorter ones.
 - **Closing signs in quotes.** `API_KEY="826413;)"` is not a number.
 - **Numbers after names of passphrases.** They are hidden also after a name with both kinds of words, such as `PWD_TOKEN`, and also inside a line.
 

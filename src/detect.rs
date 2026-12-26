@@ -291,7 +291,7 @@ fn is_random(part: &str) -> bool {
 /// Whether a link has a long value in its query that is not readable. Each part
 /// between its `/` or `.` can be too short for `is_random`.
 fn has_random_query(link: &str) -> bool {
-    let is_code = |c: char| c.is_ascii_alphanumeric() || "+/=-_.".contains(c);
+    let is_code = |c: char| c.is_ascii_alphanumeric() || "+/=-_.%~".contains(c);
     link.split(['?', '&', '#']).skip(1).any(|field| {
         let value = field.split_once('=').map_or(field, |(_, value)| value);
         let value = value.trim_end_matches(CLOSING);

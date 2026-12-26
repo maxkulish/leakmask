@@ -247,6 +247,10 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
             "Hook: https://q7.dev/a?sig=5bc95e.e44d6b.6d2a10",
             "Hook: ****",
         ),
+        (
+            "Hook: https://q7.dev/a?sig=Vx3kQ9b/Zp7wR2t/mK5h%3D",
+            "Hook: ****",
+        ),
         // signs between short parts
         (
             "Hook: https://q7.example/h?code=tNuhwMgl3dA.N-VAAlVSvlM",
