@@ -86,12 +86,15 @@ pub(crate) fn is_date(value: &str) -> bool {
 }
 
 /// Whether the characters of `text` have the order of words. Every long part
-/// must be a word, so a readable prefix cannot cover a random part.
+/// must be a word, so a readable prefix cannot cover a random part. No part has
+/// letters of two scripts.
 pub(crate) fn is_readable(text: &str) -> bool {
     let (mut len, mut count, mut mixed) = (0, 0, 0);
     for part in parts(text) {
         let digits = part.split(|c: char| !c.is_ascii_digit());
-        if digits.map(str::len).max() > Some(MAX_DIGITS)
+        let is_mixed = !part.is_ascii() && part.contains(|c: char| c.is_ascii_alphabetic());
+        if is_mixed
+            || digits.map(str::len).max() > Some(MAX_DIGITS)
             || part.chars().count() >= LONG_PART && !is_word(part)
         {
             return false;
@@ -108,7 +111,7 @@ pub(crate) fn is_readable(text: &str) -> bool {
 /// `CampaignOverviewTable`. One long word is not enough, because random letters
 /// of one case have the same form.
 pub(crate) fn is_type_name(value: &str) -> bool {
-    value.chars().all(char::is_alphabetic) && runs(value).0 >= 2 && is_word(value)
+    value.chars().all(char::is_alphabetic) && runs(value).0 >= 2 && is_readable(value)
 }
 
 /// Letters in long runs, but not too long, with digits only at the start or the
@@ -127,21 +130,13 @@ fn is_word(part: &str) -> bool {
 
 /// Three or more groups of the same length, the form of a generated password
 /// such as `xxxx-xxxx-xxxx-xxxx`. Long groups count also with other groups before
-/// or after them, as in `app-xxxxxx-xxxxxx-xxxxxx`. Letters of another script
-/// that touch such a password do not belong to its groups.
+/// or after them, as in `app-xxxxxx-xxxxxx-xxxxxx`.
 fn has_equal_groups(text: &str) -> bool {
-    let is_equal = |groups: Vec<&str>| {
-        let lens: Vec<usize> = groups.iter().map(|group| group.chars().count()).collect();
-        let all_equal = lens.len() >= 3 && lens.iter().all(|len| *len == lens[0]);
-        all_equal
-            || lens
-                .windows(3)
-                .any(|w| w[0] >= LONG_GROUP && w[0] == w[1] && w[1] == w[2])
-    };
-    let ascii = text
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|group| !group.is_empty());
-    is_equal(parts(text).collect()) || is_equal(ascii.collect())
+    let lens: Vec<usize> = parts(text).map(|part| part.chars().count()).collect();
+    lens.len() >= 3 && lens.iter().all(|len| *len == lens[0])
+        || lens
+            .windows(3)
+            .any(|w| w[0] >= LONG_GROUP && w[0] == w[1] && w[1] == w[2])
 }
 
 /// The text between the signs.
@@ -165,8 +160,8 @@ fn runs(part: &str) -> (usize, usize) {
     for c in part.chars() {
         let kind = match c {
             '0'..='9' => Kind::Digit,
-            _ if c.is_uppercase() => Kind::Capital,
-            _ if c.is_lowercase() => Kind::Small,
+            'A'..='Z' => Kind::Capital,
+            'a'..='z' => Kind::Small,
             _ => Kind::Other,
         };
         if last == Some(Kind::Capital) && kind == Kind::Small && before == last {
@@ -195,7 +190,7 @@ mod tests {
             ("HTTPServer2", (3, 6)),
             ("aB3dE5", (6, 1)),
             ("ключ", (1, 4)),
-            ("НовыйКлюч", (2, 5)),
+            ("НовыйКлюч", (1, 9)),
             ("", (0, 0)),
         ] {
             assert_eq!(runs(part), expected, "{part}");

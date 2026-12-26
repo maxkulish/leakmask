@@ -150,11 +150,12 @@ The checks above compare with 0.3. A user who comes from 0.2 also gets the chang
 
 A review of the pull request found that the first version of this correction still showed letters of one case. The 25 forms have none, so `scripts/random-values.py` has six more forms.
 
-A second review compared the complete change since 0.2. It found that the letters stay visible beside a word, and three more errors:
+Two more reviews compared the complete change since 0.2. They found that the letters stay visible beside a word, and more errors:
 
-- **One long part.** A run of 16 or more letters of one case is not a word, also beside other words: `app_kaeqiruotaxomeqe`. The case of a letter is now known in all scripts, not only in ASCII.
-- **Links.** A hash in a link always counts as random. A query value in Base64 is judged as a whole, because its `/` can leave only short parts.
+- **One long part.** A run of 16 or more letters of one case is not a word, also beside other words: `app_kaeqiruotaxomeqe`. A part with letters of two scripts is not a word.
+- **Links.** Each part of 8 or more characters must be readable, a number or a date, and a part of 16 or more must also not look random. Before, only parts of 16 or more were checked, and signs such as `/` and `.` can split a long secret into shorter ones.
 - **Closing signs in quotes.** `API_KEY="826413;)"` is not a number.
+- **Numbers after names of passphrases.** They are hidden also after a name with both kinds of words, such as `PWD_TOKEN`.
 
 The script has seven more forms for this. The files of the first 31 are unchanged. The SHA-256 of the new output is `2387431aae0e2a8bc8440d158a88e81b6857a74265c16e61255d0947a8d175d6`.
 
@@ -167,12 +168,11 @@ The script has seven more forms for this. The files of the first 31 are unchange
 | Cyrillic letters, 16 characters | 59,273 | 0 |
 | `app_` and 16 / 24 lowercase letters | 11,511 / 4,127 | 0 / 0 |
 | `app_` and 16 Cyrillic letters | 59,898 | 0 |
-| link with a Base64 query value of 20 / 32 bytes | 5,776 / 504 | 4 / 0 |
+| link with a Base64 query value of 20 / 32 bytes | 5,776 / 504 | 26 / 0 |
 | `app_` and 12 lowercase letters | 19,307 | 19,307 |
 | two groups of 8 lowercase letters | 17,366 | 17,366 |
 
 The last two forms stay open. On the real diffs, a limit of 11 letters instead of 15 closes the first one and hides 96 more texts. A limit of three consonants in a row instead of four, checked in each word, lowers the second one by 64% and hides about 850 more texts.
 
-- On the random values and the real diffs, the correction shows no text that 0.4.0 hides. In 1,500,000 generated texts it shows 9, each with Cyrillic and Latin letters in one word, such as `release.mdключx`.
-- On the 313 and 3,115 commits it hides 1 more text, a type name with five consonants in a row (`TransitionPhaseParamsSchema`).
-- A second implementation explains 7,377 of the 7,394 generated texts that are hidden again. The other 17 are 13 numbers with a closing sign after an opening quote, 3 closing signs beside a hidden value, and 1 link whose random part touches Cyrillic letters.
+- The correction only hides more. On the random values, the real diffs and 1,500,000 generated texts, it shows no text that 0.4.0 hides.
+- On the 313 and 3,115 commits it hides 4 more texts: a type name with five consonants in a row (`TransitionPhaseParamsSchema`) and 3 links with an unusual name in them.

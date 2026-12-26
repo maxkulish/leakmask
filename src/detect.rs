@@ -12,7 +12,7 @@
 //!    only digits without quotes is left out after every name.
 //!
 //! After a sensitive name, a call and a `::` path in program code are left out. A
-//! number is left out unless the name contains `password` or `secret`.
+//! number is left out unless the name contains `secret` or a word of a passphrase.
 //!
 //! No pass reads a path, a diff header or an allow comment.
 
@@ -32,6 +32,10 @@ const GENERIC_MIN_LEN: usize = 16;
 /// Shorter values are still accepted when the identifier is a sensitive
 /// keyword (keyword fast path), down to this floor.
 const KEYWORD_MIN_LEN: usize = 8;
+
+/// A random value in a link can have signs that split it into parts, so shorter
+/// parts count.
+const LINK_PART_MIN_LEN: usize = 8;
 
 /// Identifier substrings that mark a value as security-sensitive, lowering
 /// the bar. Broad fragments like `key`, `api` or `auth` are left out on purpose
@@ -158,6 +162,7 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
     if word.chars().count() < GENERIC_MIN_LEN || is_structural_fp(word) || !is_disordered(word) {
         return None;
     }
+    let is_quoted = whole.is_some();
     let value = match whole {
         Some(whole) => {
             let text = &line[whole.clone()];
@@ -168,10 +173,11 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
     };
     let text = &line[value.clone()];
     let can_be_words = !PASSPHRASE_KEYWORDS.iter().any(|k| ident.contains(k));
+    let is_plain = is_type_name(text.trim_end_matches(CLOSING))
+        || is_digits(text) && (!is_quoted || is_number(text, true));
     if is_date(text)
-        || can_be_words && (is_plain(text) || is_words(text))
+        || can_be_words && (is_plain || is_words(text))
         || link_parts(text).is_some_and(|mut parts| !parts.any(is_random))
-            && !has_random_query(text)
     {
         return None;
     }
@@ -237,7 +243,7 @@ fn ident_is_sensitive(ident: &str) -> bool {
 /// Whether a number after this lowercase name can be a secret. After `token` and
 /// the key names it is a limit or an id, such as `max_tokens`.
 fn can_be_number(name: &str) -> bool {
-    name.contains("password") || name.contains("secret")
+    name.contains("secret") || PASSPHRASE_KEYWORDS.iter().any(|k| name.contains(k))
 }
 
 /// Whether the unquoted value in this range is a call or a `::` path.
@@ -261,39 +267,20 @@ fn is_number(value: &str, is_quoted: bool) -> bool {
         .is_match(value.trim_end_matches(closing))
 }
 
-/// A number, or a type name with or without closing signs after it.
-fn is_plain(value: &str) -> bool {
-    is_digits(value) || is_type_name(value.trim_end_matches(CLOSING))
-}
-
 fn is_disordered(value: &str) -> bool {
     normalized_entropy(value) >= Charset::classify(value).normalized_floor()
 }
 
-/// Whether a text inside a link is long enough and random.
-fn is_secret(value: &str) -> bool {
-    value.chars().count() >= GENERIC_MIN_LEN && !is_plain(value) && is_disordered(value)
-}
-
-/// Whether a part of a link, or a word of it, is a secret on its own. Hashes
-/// and UUIDs count, because the secret of a webhook link can have that form.
+/// Whether a part of a link can be a secret. A part of 8 or more characters must
+/// be readable, a number or a date. From 16 characters on, it must also be a type
+/// name or not look random. Hashes and UUIDs count, because the secret of a
+/// webhook link can have that form.
 fn is_random(part: &str) -> bool {
-    is_secret(part)
-        || part
-            .split(WORD_SIGNS)
-            .any(|word| is_secret(word) || pure_hex_hash(word))
-        || uuid_re().is_match(part)
-}
-
-/// Whether a link has a query value in Base64 that is random as a whole. Its `/`
-/// can leave only short parts.
-fn has_random_query(link: &str) -> bool {
-    let is_base64 = |c: char| c.is_ascii_alphanumeric() || "+/=-_".contains(c);
-    link.split(['?', '&', '#']).skip(1).any(|field| {
-        let value = field.split_once('=').map_or(field, |(_, value)| value);
-        let value = value.trim_end_matches(CLOSING);
-        value.chars().all(is_base64) && !is_readable(value) && is_secret(value)
-    })
+    part.len() >= LINK_PART_MIN_LEN
+        && !is_digits(part)
+        && !is_date(part)
+        && (!is_readable(part)
+            || part.len() >= GENERIC_MIN_LEN && !is_type_name(part) && is_disordered(part))
 }
 
 /// The parts of a link, or `None` for other text and for a link with a login
