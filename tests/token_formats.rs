@@ -51,6 +51,23 @@ fn a_key_block_is_replaced_between_its_lines() {
         ("\"<BEGIN>\\n\" +\n  \"<L1>\\n\" +\n  \"<LAST>\\n\" +\n  \"<END>\"", "\"<BEGIN>****\\n\" +\n  \"<END>\""),
         ("\"<BEGIN>\\n\\\n  <L1>\\n\\\n  <LAST>\\n\\\n  <END>\"", "\"<BEGIN>****\\n\\\n  <END>\""),
         (r#"["<BEGIN>", "<L1>", "<LAST>", "<END>"]"#, r#"["<BEGIN>****", "<END>"]"#),
+        // JSON that writes `/` as `\/`
+        (
+            r#"{"k": "<BEGIN>\nMIIEvQIBADANBgkqh\/iG9w0BAQEFAASCBKcwgg\/jAgEAAoIBAQC7VJTUt9Us\nQw7E\/rTyU3io=\n<END>"}"#,
+            r#"{"k": "<BEGIN>****\n<END>"}"#,
+        ),
+        (
+            r#"\"<BEGIN>\\n\\/IIEvQIBADANBgkqh\\/iG9w0BAQEFAASCBKcwgg\\/jAgEAAoIBAQC7VJTUt9Us\\n<END>\""#,
+            r#"\"<BEGIN>****\\n<END>\""#,
+        ),
+        (
+            r#"{"k": "<BEGIN>\nMIIEvQIBADANBgkqhkiG9w0BAQEF\u002BAASCBKcwggSjAgEAAoIBAQC7VJTUt9\nQw7ErTyU3io\u003D\n<END>"}"#,
+            r#"{"k": "<BEGIN>****\n<END>"}"#,
+        ),
+        (
+            r#"{"k": "<BEGIN>\nMIIEvQIBADANBgkqhkiG9w0BAQEF\u002fAASCBKcwggSjAgEAAoIBAQC7VJTUt9\nQw7ErTyU3io\u003D\n<END>"}"#,
+            r#"{"k": "<BEGIN>****\n<END>"}"#,
+        ),
         // fields before the key text
         ("<BEGIN>\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0123456789ABCDEF0123456789ABCDEF\n\n<L1>\n<LAST>\n<END>", "<BEGIN>****\n<END>"),
         // an unknown field stays, and the key text after it does not
@@ -291,6 +308,12 @@ fn the_password_of_a_link_is_replaced() {
         ("see a://u:p?a#ss@w@h/x@y", "see a://u:****@h/x@y"),
         ("see a://u:123456/x@h", "see a://u:****@h"),
         ("see a://u:12345@h", "see a://u:****@h"),
+        // an e-mail address or `user@server` as the user
+        (
+            "see a://u@s.example:abc@h/x@y",
+            "see a://u@s.example:****@h/x@y",
+        ),
+        ("see a://u@s:p@ss@h", "see a://u@s:****@h"),
         // a value in a reference, and a name in lower case
         ("see a://u:${PASS:-abc}@h", "see a://u:****@h"),
         ("see a://u:$abc@h", "see a://u:****@h"),
@@ -357,6 +380,7 @@ fn links_without_a_password_stay() {
         "see http://localhost:${PORT}/x@y",
         "see https://example.com/a:b/x@1.2",
         "see git+ssh://git@example.com:org/repo@v1",
+        "see ssh://git@example.com:22/x@y",
         "see postgres://app:@db.example.com",
         "see postgres://app:abc db@example.com",
         "f(\"http://a:b\", \"x@y\")",
@@ -416,6 +440,7 @@ fn each_provider_token_has_a_rule() {
         ("gitlab-deploy-or-runner-token", "gldt-", mixed(20)),
         ("gitlab-deploy-or-runner-token", "glrt-", mixed(20)),
         ("google-oauth-access-token", "ya29.", mixed(20)),
+        ("google-oauth-access-token", "ya29.c.", mixed(20)),
         ("google-oauth-client-secret", "GOCSPX-", mixed(28)),
         ("grafana-token", "glc_", mixed(32)),
         (
@@ -473,7 +498,7 @@ fn each_provider_token_has_a_rule() {
             "",
             format!("{}:A{}", digits(10), mixed(34)),
         ),
-        ("vault-token", "hvs.", mixed(90)),
+        ("vault-token", "hvs.", mixed(24)),
         ("vault-token", "hvb.", mixed(90)),
         ("vercel-token", "vcp_", mixed(56)),
         ("vercel-token", "vci_", mixed(56)),
@@ -505,6 +530,7 @@ fn each_provider_token_has_a_rule() {
         assert!(SCANNER.scan(&link(39)).is_clean());
     }
     // one repeated character
+    check_unchanged(&["see hvs.aaaaaaaaaaaaaaaaaaaaaaaa"]);
     check_unchanged(&["see gldt-aaaaaaaaaaaaaaaaaaaa"]);
 }
 

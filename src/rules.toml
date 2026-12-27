@@ -160,7 +160,7 @@ confidence = "high"
 
 [[rules]]
 id = "google-oauth-access-token"
-regex = '(?-u:\b)ya29\.[0-9A-Za-z_\-]{20,}'
+regex = '(?-u:\b)ya29\.(?:[0-9A-Za-z]{1,2}\.)?[0-9A-Za-z_\-]{20,}'
 keywords = ["ya29."]
 confidence = "high"
 
@@ -316,8 +316,9 @@ confidence = "high"
 
 [[rules]]
 id = "vault-token"
-regex = '(?-u:\b)hv[bs]\.[0-9A-Za-z_\-]{90,}'
+regex = '(?-u:\b)hv(?:s\.[0-9A-Za-z_\-]{24,}|b\.[0-9A-Za-z_\-]{90,})'
 keywords = ["hvs.", "hvb."]
+entropy = 3.0
 confidence = "high"
 
 [[rules]]
@@ -349,7 +350,7 @@ confidence = "medium"
 
 [[rules]]
 id = "link-password"
-regex = '://[^\s:/?#@"`\[]*:'
+regex = '://[^\s:/?#"`\[]*:'
 keywords = ["://"]
 confidence = "medium"
 

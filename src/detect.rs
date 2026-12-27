@@ -97,7 +97,7 @@ fn rule_findings<'a>(text: &str, rules: &'a RuleSet, out: &mut Vec<Finding<'a>>)
                 continue;
             }
             let range = match rule.category {
-                Category::LinkPassword => passwords.read(m.end()),
+                Category::LinkPassword => passwords.read(m.end(), value.contains('@')),
                 Category::BearerToken => is_bearer_token(value).then(|| m.range()),
                 // The pattern of a named credential finds the start of its value.
                 Category::NamedCredential => value_in_quotes(text, m.start()).or_else(|| {

@@ -32,11 +32,14 @@ impl<'a> Passwords<'a> {
     /// It ends at the last `@` before a `/`, `?` or `#`. Without an `@` there, the
     /// sign can be a part of the password, and the next `@` of the link counts. An
     /// apostrophe is valid in a link and never ends a password.
-    pub(crate) fn read(&mut self, start: usize) -> Option<Range<usize>> {
+    ///
+    /// The user can be an e-mail address. `user@host:path` has the same form, so
+    /// after a user with an `@` only the first rule applies.
+    pub(crate) fn read(&mut self, start: usize, has_at_in_user: bool) -> Option<Range<usize>> {
         let login = login(&self.text[start..]);
         let end = match login.rfind('@') {
             Some(at) => start + at,
-            None if is_port(login) || is_reference(login) => return None,
+            None if has_at_in_user || is_port(login) || is_reference(login) => return None,
             None => self.next_at(start)?,
         };
         let password = &self.text[start..end];

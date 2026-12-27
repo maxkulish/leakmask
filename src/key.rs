@@ -169,10 +169,13 @@ fn read_line(text: &str, line: Range<usize>) -> Line {
     let header = HEADER.get_or_init(|| {
         Regex::new(r"^\W*(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset|MessageID):").unwrap()
     });
-    let chunk =
-        CHUNK.get_or_init(|| Regex::new("^(?:[A-Za-z0-9+/]+={0,2}|=[A-Za-z0-9+/]{4})").unwrap());
-    // The length of the base64 characters at the start of a text. Signs alone are
-    // the start of a line in a diff or of a comment.
+    let chunk = CHUNK.get_or_init(|| {
+        Regex::new(r"^(?:(?:[A-Za-z0-9+/]|\\+/|\\+u00(?:2[BbFf]|3[Dd]))+={0,2}|=[A-Za-z0-9+/]{4})")
+            .unwrap()
+    });
+    // The length of the base64 characters at the start of a text. JSON can have
+    // `\/` for `/`, and `\u002B` for `+`. Signs alone are the start of a line in
+    // a diff or of a comment.
     let chunk_len = |at: usize| {
         let found = chunk.find(&text[at..line.end]).map_or("", |m| m.as_str());
         if found.contains(|c: char| c.is_ascii_alphanumeric()) {
