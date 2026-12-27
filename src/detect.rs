@@ -16,6 +16,7 @@
 //!
 //! No pass reads a path, a diff header or an allow comment.
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::OnceLock;
 
@@ -161,11 +162,7 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         ));
     }
     let word = word.as_str();
-    // A long readable link does not look random as a whole, so its parts count too.
-    if word.chars().count() < GENERIC_MIN_LEN
-        || is_structural_fp(word)
-        || !is_disordered(word) && !has_mixed_parts(link_path(word), GENERIC_MIN_LEN)
-    {
+    if word.chars().count() < GENERIC_MIN_LEN || is_structural_fp(word) {
         return None;
     }
     let is_quoted = whole.is_some();
@@ -178,6 +175,11 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         None => caps.get(2)?.range(),
     };
     let text = &line[value.clone()];
+    let path = link_path(text);
+    // A long readable link does not look random as a whole, so its parts count too.
+    if !is_disordered(word) && !has_mixed_parts(&path, GENERIC_MIN_LEN) {
+        return None;
+    }
     let can_be_words = !PASSPHRASE_KEYWORDS.iter().any(|k| ident.contains(k));
     let is_plain = is_type_name(text.trim_end_matches(CLOSING))
         || is_digits(text) && (!is_quoted || is_number(text, true));
@@ -185,7 +187,7 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         || can_be_words && (is_plain || is_words(text))
         || link_parts(text).is_some_and(|mut parts| !parts.any(is_random))
             && !has_random_query(text)
-            && !is_split_random(link_path(text))
+            && !is_split_random(&path)
     {
         return None;
     }
@@ -309,10 +311,14 @@ fn has_random_query(link: &str) -> bool {
     })
 }
 
-/// The text of a link after its host, empty for other text.
-fn link_path(link: &str) -> &str {
+/// The text of a link after its host, empty for other text. An escape such as
+/// `%D0` becomes a sign, because it is not a part of a word or of a random value.
+fn link_path(link: &str) -> Cow<'_, str> {
+    static ESCAPE: OnceLock<Regex> = OnceLock::new();
+    let escape = ESCAPE.get_or_init(|| Regex::new("%[0-9A-Fa-f]{2}").unwrap());
     let rest = link.split_once("://").map_or("", |(_, rest)| rest);
-    rest.find(['/', '?', '#']).map_or("", |at| &rest[at..])
+    let path = rest.find(['/', '?', '#']).map_or("", |at| &rest[at..]);
+    escape.replace_all(path, "%")
 }
 
 /// The parts of a link, or `None` for other text and for a link with a login

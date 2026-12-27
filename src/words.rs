@@ -62,11 +62,14 @@ const COMMON_PAIRS: [&str; 26] = [
 /// takes 1 away, so four rare pairs close together are enough.
 const MAX_PAIR_SCORE: usize = 7;
 /// What a number between signs adds to the score, if it is not a year. One
-/// number is common in a name, and two with random letters between them are a
+/// number is common in a name, and two with random letters beside them are a
 /// code such as `ABC-1234-XYZ-5678`.
 const NUMBER_SCORE: usize = 4;
 /// One digit is a version or a counter.
 const MIN_NUMBER: usize = 2;
+/// The same for a number directly after another one. Dates, times and versions
+/// have two digits there.
+const MIN_NEXT_NUMBER: usize = 3;
 /// Neighbouring parts of a link with short runs are one random value from this
 /// length on. One such part can be the short id of a commit.
 const MIN_SPLIT_LEN: usize = 12;
@@ -202,22 +205,28 @@ fn has_random_letters(text: &str) -> bool {
     parts(text).any(|part| add_pairs(&mut score, part))
 }
 
-/// Whether two numbers have random letters between them, as in the code
-/// `ABC-1234-XYZ-5678`. Common pairs lower the score of the first number, so
-/// `clo-594-and-clo-595` is a name. A year and the other numbers of a date do not
-/// count.
+/// Whether two numbers have random letters beside them, as in the code
+/// `ABC-1234-XYZ-5678` or `ABC1234-XYZ-5678`. Common pairs lower the score of the
+/// first number, so `clo-594-and-clo-595` is a name. A year does not count, and
+/// neither does a short number after another one, as in a date. `24.04` is one
+/// number. Letters after the second number need a higher score, because `review`
+/// has a rare pair.
 fn has_random_code(text: &str) -> bool {
-    let (mut score, mut numbers, mut after_number) = (0, 0, false);
-    parts(text).any(|part| {
-        let is_number = part.bytes().all(|b| b.is_ascii_digit());
-        let is_first = !std::mem::replace(&mut after_number, is_number);
-        if !is_number {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"[0-9]+(?:\.[0-9]+)*|[A-Za-z]+").unwrap());
+    let (mut score, mut numbers, mut min) = (0, 0, MIN_NUMBER);
+    re.find_iter(text).any(|part| {
+        let part = part.as_str();
+        if !part.starts_with(|c: char| c.is_ascii_digit()) {
+            min = MIN_NUMBER;
             add_pairs(&mut score, part);
-        } else if is_first && part.len() >= MIN_NUMBER && !is_year(part) {
-            (score, numbers) = (score + NUMBER_SCORE, numbers + 1);
-            return numbers >= 2 && score >= MAX_PAIR_SCORE;
+            return numbers >= 2 && score > MAX_PAIR_SCORE;
         }
-        false
+        if part.len() >= min && !is_year(part) {
+            (score, numbers) = (score + NUMBER_SCORE, numbers + 1);
+        }
+        min = MIN_NEXT_NUMBER;
+        numbers >= 2 && score >= MAX_PAIR_SCORE
     })
 }
 
@@ -249,27 +258,33 @@ fn is_year(number: &str) -> bool {
 /// Whether the path or the query of a link holds a random value that signs split
 /// into short parts, such as `aB3dE5.fG7hJ9.kL2mN4`.
 pub(crate) fn is_split_random(path: &str) -> bool {
-    has_random_letters(path) || has_mixed_parts(path, MIN_SPLIT_LEN)
+    has_random_letters(path) || has_random_code(path) || has_mixed_parts(path, MIN_SPLIT_LEN)
 }
 
 /// Whether neighbouring parts with short runs or with a digit inside, such as
-/// `aB3dE5`, have `min` or more characters together. The full id of a commit does
-/// not count.
+/// `aB3dE5`, have `min` or more characters together. One or two characters of one
+/// kind say nothing, so `db` neither counts nor ends the value. The full id of a
+/// commit does not count in a path, but a signature in a query can have its form.
 pub(crate) fn has_mixed_parts(text: &str, min: usize) -> bool {
+    let is_commit =
+        |part: &str| part.len() == COMMIT_LEN && part.bytes().all(|b| b.is_ascii_hexdigit());
+    let (path, query) = text.split_at(text.find(['?', '#']).unwrap_or(text.len()));
+    let path = parts(path).map(|part| (part, is_commit(part)));
     let mut mixed = 0;
-    parts(text).any(|part| {
-        let len = part.chars().count();
-        let word = part.trim_matches(|c: char| c.is_ascii_digit());
-        let is_mixed =
-            len < MIN_MEAN_RUN * runs(part).0 || word.contains(|c: char| c.is_ascii_digit());
-        let is_commit = len == COMMIT_LEN && part.bytes().all(|b| b.is_ascii_hexdigit());
-        mixed = if is_mixed && !is_commit {
-            mixed + len
-        } else {
-            0
-        };
-        mixed >= min
-    })
+    path.chain(parts(query).map(|part| (part, false)))
+        .any(|(part, is_commit)| {
+            let len = part.chars().count();
+            let count = runs(part).0;
+            let word = part.trim_matches(|c: char| c.is_ascii_digit());
+            let is_mixed =
+                len < MIN_MEAN_RUN * count || word.contains(|c: char| c.is_ascii_digit());
+            if is_commit || !is_mixed {
+                mixed = 0;
+            } else if count > 1 {
+                mixed += len;
+            }
+            mixed >= min
+        })
 }
 
 /// The text between the signs.
