@@ -296,6 +296,19 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
             "Hook: https://example.com/api/v1/integrations/webhooks/production#5f2c8a1e9b0d4c7f6a3e8b1d2c5f9a0e1b7d3c6a",
             "Hook: ****",
         ),
+        // a value that starts like a line of code
+        (
+            "Hook: https://example.com/api/v1/integrations/webhooks/production#L10&sig=5f2c8a1e9b0d4c7f6a3e8b1d2c5f9a0e1b7d3c6a",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://example.com/api/v1/integrations/webhooks/production#L1-5f2c8a1e9b0d4c7f6a3e8b1d2c5f9a0e1b7d3c6a",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://example.com/api/v1/integrations/webhooks/production#L7kQ2xR9mZ4wT6yB",
+            "Hook: ****",
+        ),
         // a random value that signs split into parts of less than 8 characters
         ("Hook: https://q7.dev/lamp/uB4kM9.db.pT6wR2/lamp", "Hook: ****"),
         ("Hook: https://q7.dev/lamp/uB4kM9.pT6wR2/lamp", "Hook: ****"),
