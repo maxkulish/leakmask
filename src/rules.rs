@@ -13,8 +13,18 @@ use crate::scan::Category;
 
 const BUILTIN_RULES: &str = include_str!("rules.toml");
 
-/// The built-in rule that matches a name and a value, not a token form.
-const GENERIC_RULE: &str = "generic-api-key";
+/// The category of a built-in rule. It decides how `detect::rule_findings` reads
+/// the secret after the pattern has matched.
+fn builtin_category(id: &str) -> Category {
+    match id {
+        "generic-api-key" => Category::NamedCredential,
+        "private-key" => Category::PrivateKey,
+        "json-web-token" => Category::JsonWebToken,
+        "bearer-token" => Category::BearerToken,
+        "link-password" => Category::LinkPassword,
+        _ => Category::ProviderToken,
+    }
+}
 
 /// A rule as written in a TOML pack. Unknown fields are ignored.
 #[derive(Deserialize)]
@@ -52,13 +62,7 @@ impl RuleSet {
     pub(crate) fn compile(builtin: bool, packs: &[String]) -> Result<Self, RuleError> {
         let mut rules = Vec::new();
         if builtin {
-            compile_pack(BUILTIN_RULES, &mut rules, |id| {
-                if id == GENERIC_RULE {
-                    Category::NamedCredential
-                } else {
-                    Category::ProviderToken
-                }
-            })?;
+            compile_pack(BUILTIN_RULES, &mut rules, builtin_category)?;
         }
         for pack in packs {
             compile_pack(pack, &mut rules, |_| Category::Custom)?;
@@ -149,7 +153,7 @@ mod tests {
 
     #[test]
     fn builtin_pack_compiles_with_expected_corpus() {
-        assert_eq!(builtin().len(), 13);
+        assert_eq!(builtin().len(), 54);
     }
 
     #[test]

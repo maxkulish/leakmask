@@ -104,6 +104,257 @@ entropy = 3.0
 confidence = "high"
 
 [[rules]]
+id = "1password-service-account"
+regex = '(?-u:\b)ops_eyJ[0-9A-Za-z+/]{100,}={0,3}'
+keywords = ["ops_eyJ"]
+confidence = "high"
+
+[[rules]]
+id = "age-secret-key"
+regex = '(?-u:\b)AGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}'
+keywords = ["AGE-SECRET-KEY-1"]
+confidence = "high"
+
+[[rules]]
+id = "airtable-token"
+regex = '(?-u:\b)pat[0-9A-Za-z]{14}\.[0-9a-f]{64}'
+keywords = ["pat"]
+confidence = "high"
+
+[[rules]]
+id = "databricks-token"
+regex = '(?-u:\b)dapi[0-9a-f]{32}'
+keywords = ["dapi"]
+confidence = "high"
+
+[[rules]]
+id = "digitalocean-token"
+regex = '(?-u:\b)do[opr]_v1_[0-9a-f]{64}'
+keywords = ["doo_v1_", "dop_v1_", "dor_v1_"]
+confidence = "high"
+
+[[rules]]
+id = "doppler-token"
+regex = '(?-u:\b)dp\.(?:pt|st|ct|sa)\.[0-9A-Za-z_.\-]{40,}'
+keywords = ["dp.pt.", "dp.st.", "dp.ct.", "dp.sa."]
+confidence = "high"
+
+[[rules]]
+id = "figma-token"
+regex = '(?-u:\b)figd_[0-9A-Za-z_\-]{38,}'
+keywords = ["figd_"]
+confidence = "high"
+
+[[rules]]
+id = "fly-token"
+regex = '(?-u:\b)(?:fo1_[0-9A-Za-z_\-]{43}|fm(?:1[ar]|2)_[0-9A-Za-z+/]{100,}={0,3})'
+keywords = ["fo1_", "fm1a_", "fm1r_", "fm2_"]
+confidence = "high"
+
+[[rules]]
+id = "gitlab-deploy-or-runner-token"
+regex = '(?-u:\b)gl[dr]t-[0-9A-Za-z_\-]{20,}(?:\.[0-9a-z]{2}\.?[0-9a-z]{7,9})?'
+keywords = ["gldt-", "glrt-"]
+entropy = 3.0
+confidence = "high"
+
+[[rules]]
+id = "google-oauth-access-token"
+regex = '(?-u:\b)ya29\.(?:[0-9A-Za-z]{1,2}\.)?[0-9A-Za-z_\-]{20,}'
+keywords = ["ya29."]
+confidence = "high"
+
+[[rules]]
+id = "google-oauth-client-secret"
+regex = '(?-u:\b)GOCSPX-[0-9A-Za-z_\-]{28}'
+keywords = ["GOCSPX-"]
+confidence = "high"
+
+[[rules]]
+id = "grafana-token"
+regex = '(?-u:\b)(?:glc_[0-9A-Za-z+/]{32,}={0,3}|glsa_[0-9A-Za-z]{32}_[0-9A-Fa-f]{8})'
+keywords = ["glc_", "glsa_"]
+confidence = "high"
+
+[[rules]]
+id = "groq-api-key"
+regex = '(?-u:\b)gsk_[0-9A-Za-z]{52}'
+keywords = ["gsk_"]
+confidence = "high"
+
+[[rules]]
+id = "heroku-api-key"
+regex = '(?-u:\b)HRKU-AA[0-9A-Za-z_\-]{58}'
+keywords = ["HRKU-AA"]
+confidence = "high"
+
+[[rules]]
+id = "hugging-face-token"
+regex = '(?-u:\b)(?:hf|api_org)_[0-9A-Za-z]{34}'
+keywords = ["hf_", "api_org_"]
+confidence = "high"
+
+[[rules]]
+id = "linear-api-key"
+regex = '(?-u:\b)lin_api_[0-9A-Za-z]{40}'
+keywords = ["lin_api_"]
+confidence = "high"
+
+[[rules]]
+id = "netlify-token"
+regex = '(?-u:\b)nfp_[0-9A-Za-z]{40,}'
+keywords = ["nfp_"]
+confidence = "high"
+
+[[rules]]
+id = "notion-token"
+regex = '(?-u:\b)ntn_[0-9]{11}[0-9A-Za-z]{35}'
+keywords = ["ntn_"]
+confidence = "high"
+
+[[rules]]
+id = "npm-token"
+regex = '(?-u:\b)npm_[0-9A-Za-z]{36}'
+keywords = ["npm_"]
+confidence = "high"
+
+[[rules]]
+id = "perplexity-api-key"
+regex = '(?-u:\b)pplx-[0-9A-Za-z]{48}'
+keywords = ["pplx-"]
+confidence = "high"
+
+[[rules]]
+id = "postman-api-key"
+regex = '(?-u:\b)PMAK-[0-9a-f]{24}-[0-9a-f]{34}'
+keywords = ["PMAK-"]
+confidence = "high"
+
+[[rules]]
+id = "pulumi-token"
+regex = '(?-u:\b)pul-[0-9a-f]{40}'
+keywords = ["pul-"]
+confidence = "high"
+
+[[rules]]
+id = "pypi-token"
+regex = '(?-u:\b)pypi-AgEIcHlwaS5vcmc[0-9A-Za-z_\-]{50,}'
+keywords = ["pypi-AgEIcHlwaS5vcmc"]
+confidence = "high"
+
+[[rules]]
+id = "replicate-token"
+regex = '(?-u:\b)r8_[0-9A-Za-z]{37}'
+keywords = ["r8_"]
+confidence = "high"
+
+[[rules]]
+id = "resend-api-key"
+regex = '(?-u:\b)re_[0-9A-Za-z]{8}_[0-9A-Za-z]{24}'
+keywords = ["re_"]
+confidence = "high"
+
+[[rules]]
+id = "rubygems-api-key"
+regex = '(?-u:\b)rubygems_[0-9a-f]{48}'
+keywords = ["rubygems_"]
+confidence = "high"
+
+[[rules]]
+id = "sendgrid-api-key"
+regex = '(?-u:\b)SG\.[0-9A-Za-z_\-]{22}\.[0-9A-Za-z_\-]{43}'
+keywords = ["SG."]
+confidence = "high"
+
+[[rules]]
+id = "sentry-token"
+regex = '(?-u:\b)(?:sntryu_[0-9a-f]{64}|sntrys_eyJpYXQiO[0-9A-Za-z+/=_]{40,})'
+keywords = ["sntryu_", "sntrys_"]
+confidence = "high"
+
+[[rules]]
+id = "shopify-token"
+regex = '(?-u:\b)shp(?:at|ca|pa|ss)_[0-9A-Fa-f]{32}'
+keywords = ["shpat_", "shpca_", "shppa_", "shpss_"]
+confidence = "high"
+
+[[rules]]
+id = "slack-app-token"
+regex = '(?-u:\b)xapp-[0-9]-[0-9A-Z]+-[0-9]+-[0-9a-z]{20,}'
+keywords = ["xapp-"]
+confidence = "high"
+
+[[rules]]
+id = "slack-webhook"
+regex = 'hooks\.slack\.com/(?:services|workflows|triggers)/([0-9A-Za-z+/]{40,})'
+keywords = ["hooks.slack.com"]
+confidence = "high"
+
+[[rules]]
+id = "stripe-test-key"
+regex = '(?-u:\b)(?:sk|rk)_test_[0-9A-Za-z]{16,}'
+keywords = ["sk_test_", "rk_test_"]
+confidence = "high"
+
+[[rules]]
+id = "supabase-secret-key"
+regex = '(?-u:\b)(?:sb_secret_[0-9A-Za-z_\-]{31}|sbp_[0-9a-f]{40})'
+keywords = ["sb_secret_", "sbp_"]
+confidence = "high"
+
+[[rules]]
+id = "tavily-api-key"
+regex = '(?-u:\b)tvly-(?:[a-z]+-)?[0-9A-Za-z]{32}'
+keywords = ["tvly-"]
+confidence = "high"
+
+[[rules]]
+id = "telegram-bot-token"
+regex = '(?-u:\b)[0-9]{8,10}:A[0-9A-Za-z_\-]{34}'
+keywords = [":A"]
+confidence = "high"
+
+[[rules]]
+id = "vault-token"
+regex = '(?-u:\b)hv(?:s\.[0-9A-Za-z_\-]{24,}|b\.[0-9A-Za-z_\-]{90,})'
+keywords = ["hvs.", "hvb."]
+entropy = 3.0
+confidence = "high"
+
+[[rules]]
+id = "vercel-token"
+regex = '(?-u:\b)vc[aciprk]_[0-9A-Za-z_\-]{56}'
+keywords = ["vcp_", "vci_", "vca_", "vcr_", "vck_"]
+confidence = "high"
+
+# The rules below have a fixed frame and not a fixed form. Their ids select the code
+# that reads the secret.
+
+[[rules]]
+id = "private-key"
+regex = '-----(?:BEGIN|END)[0-9A-Z ]{0,40} PRIVATE KEY(?: BLOCK)?-----'
+keywords = ["PRIVATE KEY"]
+confidence = "high"
+
+[[rules]]
+id = "json-web-token"
+regex = 'ey[0-9A-Za-z_\-]{10,}\.ey[0-9A-Za-z_\-]{10,}\.[0-9A-Za-z_\-]*'
+keywords = ["ey"]
+confidence = "high"
+
+[[rules]]
+id = "bearer-token"
+regex = '(?i)(?-u:\b)bearer[ \t]+([0-9A-Za-z._~+/\-]{16,}=*)'
+keywords = ["bearer"]
+confidence = "medium"
+
+[[rules]]
+id = "link-password"
+regex = '://[^\s:/?#"`\[]*:'
+keywords = ["://"]
+confidence = "medium"
+
+[[rules]]
 id = "generic-api-key"
 regex = '''(?i)(?:api[_\-]?key|secret|token|password|passwd|credential|auth)["']?\s*[:=]\s*["']?([0-9A-Za-z+/_\-]{16,})'''
 keywords = ["key", "secret", "token", "password", "passwd", "credential", "auth"]

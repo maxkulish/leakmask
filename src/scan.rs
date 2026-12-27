@@ -10,6 +10,14 @@ use std::ops::Range;
 pub enum Category {
     /// A token whose form names its provider, such as a GitHub token.
     ProviderToken,
+    /// The text of a private key, without its BEGIN and END lines.
+    PrivateKey,
+    /// A JSON Web Token.
+    JsonWebToken,
+    /// A value after the word `Bearer`.
+    BearerToken,
+    /// The password in `scheme://user:password@host`.
+    LinkPassword,
     /// A value after a name such as `password` or `api_key`.
     NamedCredential,
     /// A random-looking value after any other name.
