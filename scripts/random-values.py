@@ -44,6 +44,14 @@ def groups(*lengths, before="", after=""):
     return lambda: before + "-".join(pick(string.ascii_lowercase, n) for n in lengths) + after
 
 
+def code(*lengths, first=string.ascii_uppercase, second=string.digits):
+    return lambda: "-".join(pick([first, second][i % 2], n) for i, n in enumerate(lengths))
+
+
+def split(alphabet, sign):
+    return sign.join(pick(alphabet, 6) for _ in range(3))
+
+
 def fixed(alphabet, length, prefix=""):
     return lambda: prefix + pick(alphabet, length)
 
@@ -51,6 +59,8 @@ def fixed(alphabet, length, prefix=""):
 def link_query(size):
     return lambda: "https://q7.example/h?sig=" + base64.b64encode(random.randbytes(size)).decode()
 
+
+LONG_LINK = "https://example.com/api/v1/integrations/webhooks/production"
 
 FORMS = {
     **{f"alnum62+-_ (base64url) {n}": fixed(ALNUM + "-_", n) for n in (16, 20, 24, 32, 43)},
@@ -79,6 +89,23 @@ FORMS = {
     "app_ + 8 small 8 capital Cyrillic": lambda: "app_" + pick(CYRILLIC, 8) + pick(CYRILLIC, 8).upper(),
     "app_ + 16 Cyrillic of random case": fixed(CYRILLIC + CYRILLIC.upper(), 16, "app_"),
     "link part 12 lower": groups(12, before="https://q7.example/h/"),
+    "code AAA-9999-AAA-9999": code(3, 4, 3, 4),
+    "code AAAA-999-AAAA-999": code(4, 3, 4, 3),
+    "code AAAA-99-AAAA-99-AAAA": code(4, 2, 4, 2, 4),
+    "split link path 6.6.6": lambda: "https://q7.example/h/" + split(ALNUM, "."),
+    "split link query 6!6!6": lambda: "https://q7.example/h?sig=" + split(ALNUM, "!"),
+    "split link path 6.6.6 lower": lambda: "https://q7.example/h/" + split(string.ascii_lowercase, "."),
+    "long link query base64url 22": fixed(ALNUM + "-_", 22, LONG_LINK + "?sig="),
+    "long link query hex 32": fixed(string.hexdigits[:16], 32, LONG_LINK + "?sig="),
+    "long link path base64url 22": fixed(ALNUM + "-_", 22, LONG_LINK + "/"),
+    "long link path lower36 24": fixed(LOWER, 24, LONG_LINK + "/"),
+    "long link query hex 40": fixed(string.hexdigits[:16], 40, LONG_LINK + "?sig="),
+    "code 9999-AAA-9999-AAAA": code(4, 3, 4, 4, first=string.digits, second=string.ascii_uppercase),
+    "code AAA-9999-9999-AAA": lambda: code(3, 4)() + "-" + code(4, 3, first=string.digits, second=string.ascii_uppercase)(),
+    "code activation-AAA9999-AAA-9999": lambda: "activation-" + code(3)() + pick(string.digits, 4) + "-" + code(3, 4)(),
+    "code AAA-9999-production-9999-AAA": lambda: code(3, 4)() + "-production-" + code(4, 3, first=string.digits, second=string.ascii_uppercase)(),
+    "code in link AAA-9999/AAA-9999": lambda: "https://q7.example/" + code(3, 4)() + "/" + code(3, 4)(),
+    "code in link query AAA!9999!AAA!9999": lambda: "https://q7.example/?sig=" + code(3, 4, 3, 4)().replace("-", "!"),
 }
 
 

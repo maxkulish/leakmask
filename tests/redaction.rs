@@ -160,6 +160,22 @@ fn harmless_text_stays() {
         "Link: https://q7.dev/Workflow/Board?ids=a1:b2:c3:d4:Panel:Quick",
         "Link: https://q7.dev/Workflow/Board/2026-12-28",
         "Link: https://q7.dev/Workflow/Board/commit/1a2b3c4",
+        "Link: https://q7.dev/a/uB4kM9.pT6wR.river/lamp?x=field",
+        "Link: https://q7.dev/a/uB4kM9.garden.pT6wR2/lamp",
+        "Link: https://q7x.k8s.a1b.x86.dev/Workflow/Board",
+        // links with escapes and with many short parts
+        "Link: https://q7.dev/wiki/%D0%9A%D0%B8%D1%97%D0%B2_%D0%9A%D0%B8%D1%97%D0%B2",
+        "Link: https://q7.dev/wiki/%FF%FF%FF%FF_Workflow_Board",
+        "Link: https://q7.dev/abs/2102.09692/Workflow/Board",
+        "Link: https://q7.dev/Board/garden71/stone42/river8/lamp",
+        "Link: https://q7.dev/a/b/blob/v1.2.3/db/io.rs#L10-L20",
+        "Link: https://github.com/q7/lamp/blob/dev/src/lib.rs#L12-L56",
+        // a long link with a random host, with the full id of a commit, and with a
+        // short random part
+        "Link: https://ub4km9pt6wr2hj8s.example.com/api/integrations/webhooks/production/services",
+        "Link: https://example.com/api/v1/integrations/webhooks/commit/5f2c8a1e9b0d4c7f6a3e8b1d2c5f9a0e1b7d3c6a",
+        "Link: https://example.com/api/v1/integrations/webhooks/production/uB4kM9.pT6wR2",
+        "Link: https://example.com/api/v1/integrations/webhooks/production/terms-of-service",
         // number after a sensitive name
         "max_tokens: 1000000000",
         "max_tokens = 1000000000;",
@@ -196,6 +212,18 @@ fn names_paths_code_and_dates_stay() {
         "name = webJobKeyQueueView",
         "path = docs/plans/workflow_review.toml",
         "name = windows_x86_64_gnullvm",
+        // two numbers with common pairs between them, one number, short numbers,
+        // years and a date
+        "branch = clo-594-gro-817-review",
+        "branch = clo-595-gxd-panel-review",
+        "branch = lamp-48-gxd-2-river-field",
+        "name = lamp-1987-gxd-73-river",
+        "name = lamp-2026-gxd-73-river",
+        "name = lamp-2026-12-27-gxd-review-81",
+        "name = 2026-12-27-gxd-27-river-lamp",
+        "name = lamp-2026-12-27-14-30-gxd-review",
+        "name = garden-24.04-gxd-river",
+        "name = garden-1042-24-gxd-river",
         // after a sensitive name
         "max_tokens = 1_000_000_000;",
         "f(max_tokens: 1_048_576)",
@@ -229,6 +257,56 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
         ),
         // a number is only the first part of the value
         (r#"id = "1234567890123456'hunter2'""#, r#"id = "****""#),
+        // a random value in a long readable link
+        (
+            "Hook: https://example.com/api/v1/integrations/webhooks/production?sig=5f2c8a1e9b0d4c7f6a3e8b1d2c5f9a0e",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://example.com/api/v1/integrations/webhooks/production/Zx9Q2mLkP0wEr5Ty8UiO",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://example.com/api/v1/integrations/webhooks/production/garden7stone4lamprive",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://example.com/api/v1/integrations/webhooks/production/k7q2x9m4z8w3r6t1y5u0p7s2d9f4g8h3j6l1c5v0",
+            "Hook: ****",
+        ),
+        (
+            r#"Hook: "https://example.com/api/v1/integrations/webhooks/production?ids=1,2&sig=Zx9Q2mLkP0wEr5Ty8UiO""#,
+            r#"Hook: "****""#,
+        ),
+        // base64 with escaped signs
+        (
+            "Hook: https://example.com/api/v1/integrations/webhooks/production?sig=uB4kM9p%2BT6wR2h%2F",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://example.com/api/v1/integrations/webhooks/production/uB4kM9p%2BT6wR2h%2F",
+            "Hook: ****",
+        ),
+        // a signature in the form of the full id of a commit
+        (
+            "Hook: https://example.com/api/v1/integrations/webhooks/production?sig=5f2c8a1e9b0d4c7f6a3e8b1d2c5f9a0e1b7d3c6a",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://example.com/api/v1/integrations/webhooks/production#5f2c8a1e9b0d4c7f6a3e8b1d2c5f9a0e1b7d3c6a",
+            "Hook: ****",
+        ),
+        // a random value that signs split into parts of less than 8 characters
+        ("Hook: https://q7.dev/lamp/uB4kM9.db.pT6wR2/lamp", "Hook: ****"),
+        ("Hook: https://q7.dev/lamp/uB4kM9.pT6wR2/lamp", "Hook: ****"),
+        ("Hook: https://q7.dev/a?sig=uB4kM9!pT6wR2!hJ8sL3", "Hook: ****"),
+        ("Hook: https://q7.dev/lamp/uBaMeT.oTaReN/Panel42", "Hook: ****"),
+        ("Hook: https://q7.dev/a/xkqzvb.wjtrpf.gdhkxb", "Hook: ****"),
+        ("Hook: https://q7.dev/a?sig=hant.mure.lopi.sate", "Hook: ****"),
+        ("Hook: https://q7.dev/a/GXD-1234/river-5678", "Hook: ****"),
+        // a part of 8 or more characters that breaks only another condition
+        ("Hook: https://q7.dev/Board/Panel98/angstroms", "Hook: ****"),
+        ("Hook: https://q7.dev/a/Gardenorange1987+Dragonriver", "Hook: ****"),
         // links with a random part, with a hash and with a login
         (
             "Hook: https://q7.example/v1/aBoKeLuMiTaRoZeNuPi",
@@ -360,6 +438,7 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=app_hbazenkncico",
         "SETTING=APP_LUOMGEQNSEPU",
         "SETTING=customer_database_pubnakiahlry",
+        "SETTING=river_uoeUoeLamp",
         "SETTING=osty-yowt-reoog-yanb-xkme",
         "SETTING=https://q7.example/h/ujohbwiqkoje",
         // words in other scripts have no check of their letters
@@ -395,6 +474,17 @@ fn values_that_only_resemble_words_are_replaced() {
         "RECOVERY_PHRASE=blue-river-stone-lamp",
         // not a date
         "SETTING=2026-13-28T19:45:37Z",
+        // two numbers with rare pairs of letters between them
+        "SETTING=ABC-1234-XYZ-5678",
+        "SETTING=lamp-48-gxd-73-river",
+        "SETTING=lamp-48-gxd-20-river",
+        "SETTING=qiv-8134-uli-4253",
+        // rare pairs only after both numbers, neighbouring numbers, and letters and
+        // a number in one part
+        "SETTING=lamp-481-river-734-gxd",
+        "SETTING=gxd-1234-5678-river",
+        "SETTING=gxd-7-1234-river-5678",
+        "SETTING=lamp-GXD1234-river-5678",
         // numbers after a sensitive name
         "password: 12_345_678",
         "x DB_PASSWORD=12_345_678",

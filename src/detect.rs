@@ -16,6 +16,7 @@
 //!
 //! No pass reads a path, a diff header or an allow comment.
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::OnceLock;
 
@@ -25,7 +26,9 @@ use crate::entropy::{has_random_part, normalized_entropy, Charset};
 use crate::rules::RuleSet;
 use crate::scan::{Category, Detector, Finding};
 use crate::value::{is_call, quoted, Unquoted, CLOSING};
-use crate::words::{is_date, is_path, is_readable, is_type_name, is_words};
+use crate::words::{
+    has_mixed_parts, is_date, is_path, is_readable, is_split_random, is_type_name, is_words,
+};
 
 /// Minimum value length before the generic detector computes entropy.
 const GENERIC_MIN_LEN: usize = 16;
@@ -159,7 +162,7 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         ));
     }
     let word = word.as_str();
-    if word.chars().count() < GENERIC_MIN_LEN || is_structural_fp(word) || !is_disordered(word) {
+    if word.chars().count() < GENERIC_MIN_LEN || is_structural_fp(word) {
         return None;
     }
     let is_quoted = whole.is_some();
@@ -172,6 +175,11 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         None => caps.get(2)?.range(),
     };
     let text = &line[value.clone()];
+    let path = link_path(text);
+    // A long readable link does not look random as a whole, so its parts count too.
+    if !is_disordered(word) && !has_mixed_parts(&path, GENERIC_MIN_LEN) {
+        return None;
+    }
     let can_be_words = !PASSPHRASE_KEYWORDS.iter().any(|k| ident.contains(k));
     let is_plain = is_type_name(text.trim_end_matches(CLOSING))
         || is_digits(text) && (!is_quoted || is_number(text, true));
@@ -179,6 +187,7 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         || can_be_words && (is_plain || is_words(text))
         || link_parts(text).is_some_and(|mut parts| !parts.any(is_random))
             && !has_random_query(text)
+            && !is_split_random(&path)
     {
         return None;
     }
@@ -300,6 +309,20 @@ fn has_random_query(link: &str) -> bool {
             && !is_digits(value)
             && !is_readable(value)
     })
+}
+
+/// The text of a link after its host, empty for other text. An escape such as
+/// `%D0` becomes a sign, because it is a letter of another script. An escape of an
+/// ASCII sign stays, because base64 has `%2B`, `%2F` and `%3D`. The lines
+/// in `#L12-L56` are not two numbers of a code.
+fn link_path(link: &str) -> Cow<'_, str> {
+    static HARMLESS: OnceLock<Regex> = OnceLock::new();
+    let harmless = HARMLESS.get_or_init(|| {
+        Regex::new("%[89A-Fa-f][0-9A-Fa-f]|#L[0-9]{1,5}(?:-L[0-9]{1,5})?").unwrap()
+    });
+    let rest = link.split_once("://").map_or("", |(_, rest)| rest);
+    let path = rest.find(['/', '?', '#']).map_or("", |at| &rest[at..]);
+    harmless.replace_all(path, "%")
 }
 
 /// The parts of a link, or `None` for other text and for a link with a login
