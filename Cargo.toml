@@ -1,6 +1,6 @@
 [package]
 name = "leakmask"
-version = "0.4.2"
+version = "0.4.3"
 edition = "2021"
 description = "Offline secret detection and redaction for text in memory"
 license = "Apache-2.0"

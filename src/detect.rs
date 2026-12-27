@@ -25,7 +25,9 @@ use crate::entropy::{has_random_part, normalized_entropy, Charset};
 use crate::rules::RuleSet;
 use crate::scan::{Category, Detector, Finding};
 use crate::value::{is_call, quoted, Unquoted, CLOSING};
-use crate::words::{is_date, is_path, is_readable, is_type_name, is_words};
+use crate::words::{
+    has_mixed_parts, is_date, is_path, is_readable, is_split_random, is_type_name, is_words,
+};
 
 /// Minimum value length before the generic detector computes entropy.
 const GENERIC_MIN_LEN: usize = 16;
@@ -159,7 +161,11 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         ));
     }
     let word = word.as_str();
-    if word.chars().count() < GENERIC_MIN_LEN || is_structural_fp(word) || !is_disordered(word) {
+    // A long readable link does not look random as a whole, so its parts count too.
+    if word.chars().count() < GENERIC_MIN_LEN
+        || is_structural_fp(word)
+        || !is_disordered(word) && !has_mixed_parts(link_path(word), GENERIC_MIN_LEN)
+    {
         return None;
     }
     let is_quoted = whole.is_some();
@@ -179,6 +185,7 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         || can_be_words && (is_plain || is_words(text))
         || link_parts(text).is_some_and(|mut parts| !parts.any(is_random))
             && !has_random_query(text)
+            && !is_split_random(link_path(text))
     {
         return None;
     }
@@ -300,6 +307,12 @@ fn has_random_query(link: &str) -> bool {
             && !is_digits(value)
             && !is_readable(value)
     })
+}
+
+/// The text of a link after its host, empty for other text.
+fn link_path(link: &str) -> &str {
+    let rest = link.split_once("://").map_or("", |(_, rest)| rest);
+    rest.find(['/', '?', '#']).map_or("", |at| &rest[at..])
 }
 
 /// The parts of a link, or `None` for other text and for a link with a login

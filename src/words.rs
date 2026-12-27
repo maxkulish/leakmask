@@ -61,6 +61,16 @@ const COMMON_PAIRS: [&str; 26] = [
 /// The score at which letters are random. A rare pair adds 2 and a common pair
 /// takes 1 away, so four rare pairs close together are enough.
 const MAX_PAIR_SCORE: usize = 7;
+/// What a number between signs adds to the score, if it is not a year. One
+/// number is common in a name, and two with random letters between them are a
+/// code such as `ABC-1234-XYZ-5678`.
+const NUMBER_SCORE: usize = 4;
+/// One digit is a version or a counter.
+const MIN_NUMBER: usize = 2;
+/// Neighbouring parts of a link with short runs are one random value from this
+/// length on. One such part can be the short id of a commit.
+const MIN_SPLIT_LEN: usize = 12;
+const COMMIT_LEN: usize = 40;
 
 /// Whether `value` is two or more words with signs between them, such as
 /// `pushed_to_remote`, `docs/release.md:12` or `fs::write(root.join(`.
@@ -144,6 +154,7 @@ pub(crate) fn is_readable(text: &str) -> bool {
         && mixed <= 1
         && !has_equal_groups(text)
         && !has_random_letters(text)
+        && !has_random_code(text)
 }
 
 /// Whether `value` is two or more words of only letters, such as
@@ -187,20 +198,77 @@ fn has_equal_groups(text: &str) -> bool {
 /// them. Only pairs of ASCII letters count, and none from a small to a capital
 /// letter, where a new word starts.
 fn has_random_letters(text: &str) -> bool {
-    let mut score: usize = 0;
-    text.as_bytes().windows(2).any(|pair| {
+    let mut score = 0;
+    parts(text).any(|part| add_pairs(&mut score, part))
+}
+
+/// Whether two numbers have random letters between them, as in the code
+/// `ABC-1234-XYZ-5678`. Common pairs lower the score of the first number, so
+/// `clo-594-and-clo-595` is a name. A year and the other numbers of a date do not
+/// count.
+fn has_random_code(text: &str) -> bool {
+    let (mut score, mut numbers, mut after_number) = (0, 0, false);
+    parts(text).any(|part| {
+        let is_number = part.bytes().all(|b| b.is_ascii_digit());
+        let is_first = !std::mem::replace(&mut after_number, is_number);
+        if !is_number {
+            add_pairs(&mut score, part);
+        } else if is_first && part.len() >= MIN_NUMBER && !is_year(part) {
+            (score, numbers) = (score + NUMBER_SCORE, numbers + 1);
+            return numbers >= 2 && score >= MAX_PAIR_SCORE;
+        }
+        false
+    })
+}
+
+/// Adds the pairs of letters in `part` to `score`. Returns whether the letters
+/// were random at any point.
+fn add_pairs(score: &mut usize, part: &str) -> bool {
+    let mut is_random = false;
+    for pair in part.as_bytes().windows(2) {
         let is_word = pair.iter().all(u8::is_ascii_alphabetic)
             && !(pair[0].is_ascii_lowercase() && pair[1].is_ascii_uppercase());
         if is_word {
             let [first, second] = [pair[0], pair[1]].map(|b| b.to_ascii_lowercase());
             let common = COMMON_PAIRS[usize::from(first - b'a')].as_bytes();
-            score = if common.contains(&second) {
+            *score = if common.contains(&second) {
                 score.saturating_sub(1)
             } else {
-                score + 2
+                *score + 2
             };
         }
-        score >= MAX_PAIR_SCORE
+        is_random |= *score >= MAX_PAIR_SCORE;
+    }
+    is_random
+}
+
+fn is_year(number: &str) -> bool {
+    number.len() == 4 && (number.starts_with("19") || number.starts_with("20"))
+}
+
+/// Whether the path or the query of a link holds a random value that signs split
+/// into short parts, such as `aB3dE5.fG7hJ9.kL2mN4`.
+pub(crate) fn is_split_random(path: &str) -> bool {
+    has_random_letters(path) || has_mixed_parts(path, MIN_SPLIT_LEN)
+}
+
+/// Whether neighbouring parts with short runs or with a digit inside, such as
+/// `aB3dE5`, have `min` or more characters together. The full id of a commit does
+/// not count.
+pub(crate) fn has_mixed_parts(text: &str, min: usize) -> bool {
+    let mut mixed = 0;
+    parts(text).any(|part| {
+        let len = part.chars().count();
+        let word = part.trim_matches(|c: char| c.is_ascii_digit());
+        let is_mixed =
+            len < MIN_MEAN_RUN * runs(part).0 || word.contains(|c: char| c.is_ascii_digit());
+        let is_commit = len == COMMIT_LEN && part.bytes().all(|b| b.is_ascii_hexdigit());
+        mixed = if is_mixed && !is_commit {
+            mixed + len
+        } else {
+            0
+        };
+        mixed >= min
     })
 }
 

@@ -1,6 +1,6 @@
 # Plan: keep names, paths and code visible
 
-**Status:** Approved on 2026-12-26. Implemented, see [Results](#results). Conditions 1, 5 and 6 and step 3 became stricter after a security review of the first version, see [Corrections](#corrections-after-the-first-version). Release 0.4 is merged, 0.4.1 corrects [values of only letters](#correction-in-041), and 0.4.2 adds a [test of letter pairs](#letter-pairs-in-042).
+**Status:** Approved on 2026-12-26. Implemented, see [Results](#results). Conditions 1, 5 and 6 and step 3 became stricter after a security review of the first version, see [Corrections](#corrections-after-the-first-version). Release 0.4 is merged, 0.4.1 corrects [values of only letters](#correction-in-041), 0.4.2 adds a [test of letter pairs](#letter-pairs-in-042), and 0.4.3 finds [split values](#split-values-in-043).
 **Scope:** release 0.4. It hides less text and adds no new kind of secret.
 
 ## The problem
@@ -210,3 +210,32 @@ The first trial used the share of rare pairs in the whole value. It fails after 
 
 - The test only hides more. On the random values, the 3,428 commits and 1,500,000 generated texts, it shows no text that 0.4.0 or 0.4.1 hides.
 - On the 3,428 commits it hides 145 more texts. They are names, calls and paths with rare pairs, such as `windows_aarch64_msvc`, `sqlx::raw_sql(` and `Player.tsx`.
+
+### Split values in 0.4.3
+
+The review of 0.4.2 left three forms open. 0.2 hides the first two, and gcm uses the version that shows them.
+
+- **Codes** such as `ABC-1234-XYZ-5678`. A number of 2 or more digits adds 4 to a second pair score. If the score is 7 or more at the second number, the text is not readable. A single number does not count, because `docs/tasks/1042-word-clips.md` has one. A year and the other numbers of a date do not count either.
+- **Split links** such as `https://example.com/aB3dE5.fG7hJ9.kL2mN4`. No part has 8 characters, so no part was judged. Now neighbouring parts with short runs or with a digit inside count together, from 12 characters on. The pair score also goes on over the whole path and query.
+- **Long links.** The entropy check judges the whole link first, and a long readable link lowers the result. Now such a link is also judged if neighbouring parts of this kind have 16 or more characters together. The full id of a commit does not count.
+
+| Random values that stay visible, of 60,000 | 0.2 | 0.4.2 | 0.4.3 |
+|---|---|---|---|
+| code 3-4-3-4 | 4,039 | 45,043 | 6,733 |
+| code 4-3-4-3 | 1,709 | 25,549 | 2,329 |
+| code 4-2-4-2-4 | 2,130 | 11,186 | 2,768 |
+| link path 6.6.6, letters and digits | 14 | 60,000 | 1,494 |
+| link query 6!6!6, letters and digits | 0 | 60,000 | 1,438 |
+| link path 6.6.6, lowercase letters | 10,889 | 60,000 | 11,802 |
+| long link, query of 22 base64url characters | 50,840 | 50,840 | 2,116 |
+| long link, query of 32 hexadecimal characters | 60,000 | 60,000 | 1 |
+| long link, path of 22 base64url characters | 55,289 | 55,289 | 2,187 |
+| long link, path of 24 lowercase letters and digits | 60,000 | 60,000 | 58 |
+
+The first trial for long links asked whether a part of 16 characters is readable. It hides 657 of 4,104 real links that 0.4.2 shows, mostly package downloads. The final test hides 99, and most of them have a hash.
+
+`scripts/random-values.py` has ten more forms. The files of the first 47 are unchanged. The SHA-256 of the new output is `c857d66f1b434f560927fcfbe360f3665ff98a943cdc8bce2597419d72e46fba`.
+
+- The change only hides more. On 3,420,000 random values, 3,428 real commits and 1,500,000 generated texts, it shows no text that 0.4.0 or 0.4.2 hides.
+- It hides 5 more texts in the 3,428 real commits.
+- The time stays linear: at most 42 ms for 400 KB, as before.
