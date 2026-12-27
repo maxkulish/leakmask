@@ -76,6 +76,8 @@ FORMS = {
     "customer_database_connection_ + 12 lower": groups(12, before="customer_database_connection_"),
     "12 lower + _production_service": groups(12, after="_production_service"),
     "APP_ + 12 upper": fixed(string.ascii_uppercase, 12, "APP_"),
+    "app_ + 8 small 8 capital Cyrillic": lambda: "app_" + pick(CYRILLIC, 8) + pick(CYRILLIC, 8).upper(),
+    "app_ + 16 Cyrillic of random case": fixed(CYRILLIC + CYRILLIC.upper(), 16, "app_"),
     "link part 12 lower": groups(12, before="https://q7.example/h/"),
 }
 

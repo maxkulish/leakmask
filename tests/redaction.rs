@@ -354,6 +354,7 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=app-KANERILOTASOMINE",
         "SETTING=kanerilotasomine_app",
         "SETTING=app_йцукенгшщзхфывапр",
+        "SETTING=app_йцукенгШЩЗХФЫВАП",
         // rare pairs of letters: in one group, in capital letters, after readable
         // words, in several short groups and in a link
         "SETTING=app_hbazenkncico",
@@ -362,7 +363,7 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=osty-yowt-reoog-yanb-xkme",
         "SETTING=https://q7.example/h/ujohbwiqkoje",
         // words in other scripts have no check of their letters
-        "SETTING=СиняРічкаТихийЛіс",
+        "SETTING=СиняРічкаТихий);",
         "SETTING=garüsoti-ßvelamure",
         "SETTING=сУшпів-ЬБйїяйР-КСЖвУшпі",
         // a long number beside a word

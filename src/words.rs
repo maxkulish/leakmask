@@ -17,7 +17,9 @@ const MAX_DIGITS: usize = 4;
 const LONG_PART: usize = 6;
 /// No long word has this many consonants in a row.
 const MAX_CONSONANTS: usize = 5;
-/// Random letters of one case have the same form as one long word.
+/// Random letters of one case have the same form as one long word. In other
+/// scripts, letters of both cases count together, because `MAX_CONSONANTS` and
+/// `COMMON_PAIRS` know only ASCII letters.
 const MAX_LETTERS: usize = 15;
 /// A longer path is not checked, which keeps the time linear for
 /// `token::token::token::...`.
@@ -158,11 +160,13 @@ fn is_word(part: &str) -> bool {
     let word = part.trim_matches(|c: char| c.is_ascii_digit());
     let is_consonant = |c: char| c.is_ascii_alphabetic() && !"aeiouyAEIOUY".contains(c);
     let consonants = word.split(|c| !is_consonant(c)).map(str::len).max();
+    let len = word.chars().count();
     let (count, longest) = runs(word);
+    let letters = if word.is_ascii() { longest } else { len };
     !word.is_empty()
         && word.chars().all(char::is_alphabetic)
-        && word.chars().count() >= MIN_MEAN_RUN * count
-        && longest <= MAX_LETTERS
+        && len >= MIN_MEAN_RUN * count
+        && letters <= MAX_LETTERS
         && consonants < Some(MAX_CONSONANTS)
 }
 
@@ -180,7 +184,8 @@ fn has_equal_groups(text: &str) -> bool {
 /// Whether many rare pairs of letters are close together, as in `app_xkqzvbwjtrpf`.
 /// The score goes on from word to word, because a random group can be short. It
 /// never falls below zero, so readable words cannot cover a random group after
-/// them. Only pairs of ASCII letters inside one word count.
+/// them. Only pairs of ASCII letters count, and none from a small to a capital
+/// letter, where a new word starts.
 fn has_random_letters(text: &str) -> bool {
     let mut score: usize = 0;
     text.as_bytes().windows(2).any(|pair| {
