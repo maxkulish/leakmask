@@ -154,6 +154,12 @@ fn harmless_text_stays() {
         // code identifier
         "component = CampaignOverviewTable",
         "component = CampaignOverviewTable;",
+        "Link: https://example.com/a/CampaignOverviewTable",
+        "Link: https://q7.dev/a?next=/Workflow/ProjectDashboard/SummaryView",
+        "Link: https://q7.dev/Workflow/Board?campaign=1234567890123456",
+        "Link: https://q7.dev/Workflow/Board?ids=a1:b2:c3:d4:Panel:Quick",
+        "Link: https://q7.dev/Workflow/Board/2026-12-28",
+        "Link: https://q7.dev/Workflow/Board/commit/1a2b3c4",
         // number after a sensitive name
         "max_tokens: 1000000000",
         "max_tokens = 1000000000;",
@@ -174,6 +180,7 @@ fn harmless_text_stays() {
 fn names_paths_code_and_dates_stay() {
     for text in [
         "status = workflow_started_twice",
+        "status = workflow_internationally_shared",
         "status = workflow_started_twice2,",
         "path = docs/reviews/2026-report.md",
         "file: src/redaction/entropy.rs:128-140",
@@ -207,9 +214,60 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
         ),
         // only letters after a sensitive name
         ("password = CampaignOverview", "password = ****"),
+        // closing signs inside the quotes belong to the value
+        (r#"API_KEY="826413;)""#, r#"API_KEY="****""#),
+        (r#"{"token":"56827190]"}"#, r#"{"token":"****"}"#),
+        (r#"LOGIN="6590862979893011;)""#, r#"LOGIN="****""#),
+        (r#"PWD_TOKEN="5957979032466470""#, r#"PWD_TOKEN="****""#),
+        (
+            r#"{"pwd_token":"5957979032466470"}"#,
+            r#"{"pwd_token":"****"}"#,
+        ),
         // a number is only the first part of the value
         (r#"id = "1234567890123456'hunter2'""#, r#"id = "****""#),
         // links with a random part, with a hash and with a login
+        (
+            "Hook: https://q7.example/v1/aBoKeLuMiTaRoZeNuPi",
+            "Hook: ****",
+        ),
+        ("Hook: https://q7.example/v1/kaeqiruotaxomeqe", "Hook: ****"),
+        (
+            "Hook: https://q7.example/x?sig=c14a2a6a66c466652426ac7c33004ccc&v=Zk4Lm8-QPnR",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://q7.example/x/bhafzuB-9mukxy-zavpyknew",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://q7.dev/a?sig=access_code_dqcehlmxadaqkd43",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://q7.dev/a?sig=5bc95e.e44d6b.6d2a10",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://q7.dev/a?sig=Vx3kQ9b/Zp7wR2t/mK5h%3D",
+            "Hook: ****",
+        ),
+        // signs between short parts
+        (
+            "Hook: https://q7.example/h?code=tNuhwMgl3dA.N-VAAlVSvlM",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://q7.example/h?sig=Vx3kQ9b/Zp7wR2t/mK5hL8c/Yd4==",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://q7.example/h/aqgqjI8luyEjvK/VezXQWA==",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://q7.example/h?url.sig=VN/1Z2GMQIu/wUK9PdHBibEGQSk=;",
+            "Hook: ****",
+        ),
         (
             "Hook: https://hooks.example.com/services/T01234567/AbCd1fGh2jKlMn3pQrStUvWx",
             "Hook: ****",
@@ -269,6 +327,28 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=stone-river.lamp:48213",
         "SETTING=team/stone.garden:48213",
         "SETTING=stone-garden::4821",
+        // only letters, in short runs and without vowels
+        "SETTING=aBoKeLuMiTaRoZeNuPi",
+        "SETTING=aBoKeLuMiTaRoZeNuPi;",
+        "SETTING=sidebarXkcdqrvbnPanel",
+        // only letters of one case, or with one capital letter
+        "SETTING=kaeqiruotaxomeqe",
+        "SETTING=KAEQIRUOTAXOMEQE;",
+        "SETTING=Kaeqiruotaxomeqe",
+        "SETTING=kaeqiruotaxomeq;",
+        "SETTING=йцукенгшщзхфывапр",
+        "SETTING=kaeqiruötaxomeqe",
+        // the same beside a word
+        "SETTING=app_kaeqiruotaxomeqe",
+        "SETTING=app-KAEQIRUOTAXOMEQE",
+        "SETTING=kaeqiruotaxomeqe_app",
+        "SETTING=app_йцукенгшщзхфывапр",
+        // words in other scripts have no check of their letters
+        "SETTING=СиняРічкаТихийЛіс",
+        "SETTING=agqsüüßk-vdßdqvtu",
+        "SETTING=сУшпів-ЬБйїяйР-КСЖвУшпі",
+        // a long number beside a word
+        "SETTING=48213sidebarPanelLamp",
         // a readable prefix before a random part
         "SETTING=garden-service_k7Qx9Z",
         "SETTING=garden_service_stone_qWeRtZ",
@@ -286,6 +366,8 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=app-abcd-efgh-ijkl-mnop",
         // a passphrase after the name of one
         "SMTP_PASS=quick-horse-battery-lamp",
+        "SMTP_PASS=BlueRiverStoneLamp",
+        "SMTP_PASS=4821374950162738",
         "DB_PWD=blue.river.stone.lamp",
         "credentials: blue_river_stone_lamp",
         "WALLET_SEED=blue-river-stone-lamp",

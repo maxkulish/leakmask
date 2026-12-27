@@ -52,21 +52,25 @@ Findings, errors and `Debug` output hold positions and counts, not the scanned t
 
 These are not replaced:
 
-- UUIDs, hashes, numbers, dates and words of only letters after an ordinary name.
-- Readable words joined by signs after an ordinary name: names, paths and code, such as `status = workflow_started_twice`, `path = docs/reviews/2026-report.md` and `files = Vec<IgnorePattern>`. After a name with `pass`, `pwd`, `credential`, `seed`, `mnemonic` or `phrase` they are replaced.
-- A link without a random part. A hash or a UUID in a link counts as random. A link with a login, such as `scheme://user:password@host`, is judged as a whole.
-- A number after `token` or a key name, such as `max_tokens: 1000000000` or `1_000_000_000`. After `password` and `secret` it is replaced, see the limits below.
-- A call after a sensitive name, such as `token = lexer.next_token()`. With a quote in the arguments, as in `Secret::new("...")`, or with other text after it, it is replaced.
+- UUIDs, hashes, numbers, dates and readable words of only letters, such as `CampaignOverviewTable`, after an ordinary name. One long word, such as `misunderstanding`, can be replaced, and so can a name with a word of 16 or more letters or a name in non-Latin letters without signs. Random letters have the same form.
+- Readable words joined by signs after an ordinary name: names, paths and code, such as `status = workflow_started_twice`, `path = docs/reviews/2026-report.md` and `files = Vec<IgnorePattern>`.
+- A link without a random part. Each part of 8 or more characters must be readable, a number or a date. A hash and a UUID are not. A link with a login, such as `scheme://user:password@host`, is judged as a whole.
+- A number after `token` or a key name, such as `max_tokens: 1000000000` or `1_000_000_000`. After a name with `password`, `secret` or `pwd` it is replaced, see the limits below.
+- A call after a sensitive name, such as `token = lexer.next_token()`. With a quote in the first argument, as in `Secret::new("...")`, or with other text after it, it is replaced.
 - A `::` path of readable words after a sensitive name, such as `token = TokenKind::Identifier`, without quotes.
 - An `sk-` name without a digit.
+
+The exceptions for words and numbers do not apply after a name with `pass`, `pwd`, `credential`, `seed`, `mnemonic` or `phrase`.
 
 A quoted value keeps both quotes, so JSON stays valid after redaction.
 
 ## Known limits of version 0.4
 
-- **Harmless text that is replaced.** After a sensitive name, almost every value of 8 or more characters is replaced, also a field such as `tokens = entry.prompt_tokens`. After an ordinary name, a name with short words or five consonants in a row, as in `HttpServer::DefaultTimeout`, can still look random. Three parts of the same length in a row, as in `src/user/auth/team/Login.tsx`, look like a generated password.
-- **A passphrase of plain words after an ordinary name.** `LOGIN=blue-river-stone-lamp` and `SSH_KEY=blue-river-stone-lamp` stay visible, because a name has the same form. A short random value can also look like words: 1.9% of 16 random letters and signs without a digit became visible in version 0.4, and 0.1% of 16 random base64url characters.
-- **Secrets in a harmless form.** A numeric token, a random value of only letters after an ordinary name, a short secret in a link and an unquoted password of the form `name.method(` or `name::name` stay visible.
+- **Harmless text that is replaced.** After a sensitive name, almost every value of 8 or more characters is replaced, also a field such as `tokens = entry.prompt_tokens`. After an ordinary name, one word of 16 or more letters, such as `misunderstanding`, can look random. So can a name with short words or five consonants in a row, as in `HttpServer::DefaultTimeout`. Three parts of the same length in a row, as in `src/user/auth/team/Login.tsx`, look like a generated password.
+- **A passphrase of plain words after an ordinary name.** `LOGIN=blue-river-stone-lamp` and `SSH_KEY=blue-river-stone-lamp` stay visible, because a name has the same form. So does a password of words with a digit and signs, such as `Sp1cy#Sandwich!98`. A short random value can also look like words: 3.3% of values of 16 random letters and signs without a digit stay visible, and 0.3% of values of 16 random base64url characters. Random lowercase letters in short groups are the weakest form: 36% of values of `app_` and 12 letters stay visible, 31% of two groups of 8 letters, and most codes with groups of different lengths, such as 4-4-5-4-4. With 16 or more letters in one group, almost every value is replaced.
+- **Secrets in a harmless form.** A numeric token, a random value of only letters that looks like words after an ordinary name, a short secret in a link and an unquoted password of the form `name.method(` or `name::name` stay visible.
+- **A secret in a later argument of a call.** The password in `password = vault.fetch(user,"...")` stays visible, and so does one with a space before its quote.
+- **An unquoted value at the end of a string in a JSON string.** The `\` before the closing quote is replaced too, and the JSON is no longer valid.
 - **A number without quotes inside a line.** The number in `export DB_PASSWORD=12345678` stays visible. It is replaced in quotes, with `_` as in `12_345_678`, or when the name starts the line.
 - **Too much text is replaced after an unquoted value.** `,` `;` `)` and quotes are common in passwords, so they end a value only before a space, the end of the text, another closing sign or `name=`. In `f(password=abcdefgh,other)` the word `other` is replaced too.
 - **An unquoted value ends too early at `]` or `}`.** The rest of a password with such a sign stays visible.

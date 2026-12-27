@@ -1,6 +1,6 @@
 # Plan: keep names, paths and code visible
 
-**Status:** Approved on 2026-12-26. Implemented, see [Results](#results). Conditions 1, 5 and 6 and step 3 became stricter after a security review of the first version, see [Corrections](#corrections-after-the-first-version). The owner decides about the merge.
+**Status:** Approved on 2026-12-26. Implemented, see [Results](#results). Conditions 1, 5 and 6 and step 3 became stricter after a security review of the first version, see [Corrections](#corrections-after-the-first-version). Release 0.4 is merged, and 0.4.1 corrects [values of only letters](#correction-in-041).
 **Scope:** release 0.4. It hides less text and adds no new kind of secret.
 
 ## The problem
@@ -140,3 +140,39 @@ A security review of the first version found four forms that 0.3 hides and that 
 - More input for check 2: the 60,000 values of each generated password with `app-` before them, with `-prod` after them, and with `my_service-` and `-prod` around them. The first version showed 14,320 to 14,895 values of the form 6-6-6 and up to 47,920 of the form 4-4-4-4. The corrected version shows none.
 - 60,000 values of two words and a number, such as `stone.garden:48213`: the first version showed 49,380, and the corrected version shows none.
 - Names such as `SSH_KEY` and `LOGIN` still accept words, because `key`, `auth` and `login` would hide at least 150 harmless findings again.
+
+### Correction in 0.4.1
+
+The checks above compare with 0.3. A user who comes from 0.2 also gets the change of 0.3 that accepts every value of only letters after an ordinary name. 0.4.1 is stricter:
+
+- **Two words.** A value of only letters is a type name only if it has two or more words, such as `CampaignOverviewTable`. Each run of one kind of character must be long enough, see condition 3, and the consonant limit of condition 4 holds. `aBoKeLuMiTaRoZeNuPi` and `kaeqiruotaxomeqe` are hidden again. The same holds for each part of a link.
+- **Names of passphrases.** After the names of condition 6, a type name and a number of 16 or more digits are hidden too, such as `SMTP_PASS=BlueRiverStoneLamp`.
+
+A review of the pull request found that the first version of this correction still showed letters of one case. The 25 forms have none, so `scripts/random-values.py` has six more forms.
+
+Two more reviews compared the complete change since 0.2. They found that the letters stay visible beside a word, and more errors:
+
+- **One long part.** A run of 16 or more letters of one case is not a word, also beside other words: `app_kaeqiruotaxomeqe`. A part with both ASCII and other letters is not a word, and the case of a letter is known in all scripts.
+- **Links.** Each part of 8 or more characters must be readable, a number or a date, and a part of 16 or more must also not look random. A value of 16 or more letters, digits and `+/=-_.%~` in a query must also be readable as a whole. Before, only parts of 16 or more were checked, and signs such as `/` and `.` can split a long secret into shorter ones.
+- **Closing signs in quotes.** `API_KEY="826413;)"` is not a number.
+- **Numbers after names of passphrases.** They are hidden also after a name with both kinds of words, such as `PWD_TOKEN`, and also inside a line.
+
+The script has seven more forms for this. The files of the first 31 are unchanged. The SHA-256 of the new output is `2387431aae0e2a8bc8440d158a88e81b6857a74265c16e61255d0947a8d175d6`.
+
+| Random values that 0.2 hides and the new version shows, of 60,000 | 0.4.0 | 0.4.1 |
+|---|---|---|
+| base64url, 16 characters | 2,150 | 172 |
+| letters and `-`, `_`, `.`, `!`, no digit, 16 characters | 19,725 | 1,962 |
+| lowercase letters, 16 / 20 / 24 / 32 characters | 59,784 / 59,810 / 59,841 / 59,804 | 0 / 0 / 0 / 0 |
+| uppercase letters, 16 characters | 59,778 | 0 |
+| Cyrillic letters, 16 characters | 59,273 | 0 |
+| `app_` and 16 / 24 lowercase letters | 11,511 / 4,127 | 0 / 0 |
+| `app_` and 16 Cyrillic letters | 59,898 | 0 |
+| link with a Base64 query value of 20 / 32 bytes | 5,776 / 504 | 4 / 0 |
+| `app_` and 12 lowercase letters | 19,307 | 19,307 |
+| two groups of 8 lowercase letters | 17,366 | 17,366 |
+
+The last two forms stay open. On the real diffs, a limit of 11 letters instead of 15 closes the first one and hides 96 more texts. A limit of three consonants in a row instead of four, checked in each word, lowers the second one by 64% and hides about 850 more texts.
+
+- The correction only hides more. On the random values, the real diffs and 1,500,000 generated texts, it shows no text that 0.4.0 hides.
+- On the 313 and 3,115 commits it hides 4 more texts: a type name with five consonants in a row (`TransitionPhaseParamsSchema`) and 3 links with an unusual name in them.

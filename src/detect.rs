@@ -12,7 +12,7 @@
 //!    only digits without quotes is left out after every name.
 //!
 //! After a sensitive name, a call and a `::` path in program code are left out. A
-//! number is left out unless the name contains `password` or `secret`.
+//! number is left out unless the name contains `secret` or a word of a passphrase.
 //!
 //! No pass reads a path, a diff header or an allow comment.
 
@@ -25,13 +25,17 @@ use crate::entropy::{has_random_part, normalized_entropy, Charset};
 use crate::rules::RuleSet;
 use crate::scan::{Category, Detector, Finding};
 use crate::value::{is_call, quoted, Unquoted, CLOSING};
-use crate::words::{is_date, is_path, is_words};
+use crate::words::{is_date, is_path, is_readable, is_type_name, is_words};
 
 /// Minimum value length before the generic detector computes entropy.
 const GENERIC_MIN_LEN: usize = 16;
 /// Shorter values are still accepted when the identifier is a sensitive
 /// keyword (keyword fast path), down to this floor.
 const KEYWORD_MIN_LEN: usize = 8;
+
+/// A random value in a link can have signs that split it into parts, so shorter
+/// parts count.
+const LINK_PART_MIN_LEN: usize = 8;
 
 /// Identifier substrings that mark a value as security-sensitive, lowering
 /// the bar. Broad fragments like `key`, `api` or `auth` are left out on purpose
@@ -46,8 +50,8 @@ const SENSITIVE_KEYWORDS: &[&str] = &[
     "private_key",
 ];
 
-/// Identifier substrings that keep words joined by signs hidden, because a
-/// passphrase has the same form.
+/// Identifier substrings that keep words and numbers hidden, because a passphrase
+/// or a PIN has the same form.
 const PASSPHRASE_KEYWORDS: &[&str] = &["pass", "pwd", "credential", "seed", "mnemonic", "phrase"];
 
 /// The findings of all passes, unsorted and with overlaps.
@@ -146,8 +150,8 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
         let is_quoted = whole.is_some();
         let value = whole.unwrap_or_else(|| unquoted.read(word.start()));
         let text = &line[value.clone()];
-        let harmless =
-            is_number(text) && !can_be_number(&ident) || !is_quoted && is_code(line, &value);
+        let harmless = is_number(text, is_quoted) && !can_be_number(&ident)
+            || !is_quoted && is_code(line, &value);
         return (text.chars().count() >= KEYWORD_MIN_LEN && !harmless).then_some((
             value,
             Category::NamedCredential,
@@ -158,6 +162,7 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
     if word.chars().count() < GENERIC_MIN_LEN || is_structural_fp(word) || !is_disordered(word) {
         return None;
     }
+    let is_quoted = whole.is_some();
     let value = match whole {
         Some(whole) => {
             let text = &line[whole.clone()];
@@ -168,10 +173,12 @@ fn assignment_value(line: &str) -> Option<(Range<usize>, Category, Detector)> {
     };
     let text = &line[value.clone()];
     let can_be_words = !PASSPHRASE_KEYWORDS.iter().any(|k| ident.contains(k));
-    if is_plain(text)
-        || is_date(text)
-        || can_be_words && is_words(text)
+    let is_plain = is_type_name(text.trim_end_matches(CLOSING))
+        || is_digits(text) && (!is_quoted || is_number(text, true));
+    if is_date(text)
+        || can_be_words && (is_plain || is_words(text))
         || link_parts(text).is_some_and(|mut parts| !parts.any(is_random))
+            && !has_random_query(text)
     {
         return None;
     }
@@ -207,18 +214,21 @@ fn keyword_values(line: &str) -> Vec<Range<usize>> {
         let sep = keyword.end() + sep;
         last_sep = Some(sep);
         let start = line.len() - line[sep + 1..].trim_start().len();
-        let name = line[keyword.start()..sep].to_ascii_lowercase();
+        // The whole name, so `PWD_TOKEN` is the name of a password.
+        let before = line[..keyword.start()]
+            .trim_end_matches(|c: char| c.is_ascii_alphanumeric() || "_.-".contains(c));
+        let name = line[before.len()..sep].to_ascii_lowercase();
         // The opening quote counts, so a quoted value needs one character less.
         let (value, min, harmless) = match quoted(line, start) {
             Some(value) => {
-                let harmless = is_number(&line[value.clone()]) && !can_be_number(&name);
+                let harmless = is_number(&line[value.clone()], true) && !can_be_number(&name);
                 (value, KEYWORD_MIN_LEN - 1, harmless)
             }
             None => {
                 let value = unquoted.read(start);
                 let text = &line[value.clone()];
                 let harmless = is_digits(text)
-                    || is_number(text) && !can_be_number(&name)
+                    || is_number(text, false) && !can_be_number(&name)
                     || is_code(line, &value);
                 (value, KEYWORD_MIN_LEN, harmless)
             }
@@ -237,7 +247,7 @@ fn ident_is_sensitive(ident: &str) -> bool {
 /// Whether a number after this lowercase name can be a secret. After `token` and
 /// the key names it is a limit or an id, such as `max_tokens`.
 fn can_be_number(name: &str) -> bool {
-    name.contains("password") || name.contains("secret")
+    name.contains("secret") || PASSPHRASE_KEYWORDS.iter().any(|k| name.contains(k))
 }
 
 /// Whether the unquoted value in this range is a call or a `::` path.
@@ -252,31 +262,44 @@ fn is_digits(value: &str) -> bool {
     rest.len() < value.len() && rest.chars().all(|c| CLOSING.contains(&c))
 }
 
-/// Only digits, or groups of three digits as in `1_048_576`, with or without
-/// closing signs after them.
-fn is_number(value: &str) -> bool {
+/// Only digits, or groups of three digits as in `1_048_576`. Closing signs after
+/// them belong to a quoted value, but not to an unquoted one.
+fn is_number(value: &str, is_quoted: bool) -> bool {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"^(?:[0-9]+|[0-9]{1,3}(?:_[0-9]{3})+)[,;)\]}"']*$"#).unwrap())
-        .is_match(value)
-}
-
-/// A number, or a word of only letters such as a type name.
-fn is_plain(value: &str) -> bool {
-    let word = value.trim_end_matches(CLOSING);
-    is_digits(value) || word.chars().all(char::is_alphabetic)
+    let closing: &[char] = if is_quoted { &[] } else { CLOSING };
+    RE.get_or_init(|| Regex::new("^(?:[0-9]+|[0-9]{1,3}(?:_[0-9]{3})+)$").unwrap())
+        .is_match(value.trim_end_matches(closing))
 }
 
 fn is_disordered(value: &str) -> bool {
     normalized_entropy(value) >= Charset::classify(value).normalized_floor()
 }
 
-/// Whether a part of a link, or a word of it, is a secret on its own. Hashes
-/// and UUIDs count, because the secret of a webhook link can have that form.
+/// Whether a part of a link can be a secret. A part of 8 or more characters must
+/// be readable, a number or a date. From 16 characters on, the part and each word
+/// in it must also be a type name or not look random. Hashes and UUIDs count,
+/// because the secret of a webhook link can have that form.
 fn is_random(part: &str) -> bool {
-    let is_secret = |value: &str| {
-        value.chars().count() >= GENERIC_MIN_LEN && !is_plain(value) && is_disordered(value)
-    };
-    is_secret(part) || part.split(WORD_SIGNS).any(is_secret) || uuid_re().is_match(part)
+    let is_secret =
+        |word: &str| word.len() >= GENERIC_MIN_LEN && !is_type_name(word) && is_disordered(word);
+    part.len() >= LINK_PART_MIN_LEN
+        && !is_digits(part)
+        && !is_date(part)
+        && (!is_readable(part) || is_secret(part) || part.split(WORD_SIGNS).any(is_secret))
+}
+
+/// Whether a link has a long value in its query that is not readable. Each part
+/// between its `/` or `.` can be too short for `is_random`.
+fn has_random_query(link: &str) -> bool {
+    let is_code = |c: char| c.is_ascii_alphanumeric() || "+/=-_.%~".contains(c);
+    link.split(['?', '&', '#']).skip(1).any(|field| {
+        let value = field.split_once('=').map_or(field, |(_, value)| value);
+        let value = value.trim_end_matches(CLOSING);
+        value.len() >= GENERIC_MIN_LEN
+            && value.chars().all(is_code)
+            && !is_digits(value)
+            && !is_readable(value)
+    })
 }
 
 /// The parts of a link, or `None` for other text and for a link with a login
