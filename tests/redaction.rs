@@ -234,7 +234,7 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
             "Hook: https://q7.example/v1/aBoKeLuMiTaRoZeNuPi",
             "Hook: ****",
         ),
-        ("Hook: https://q7.example/v1/kaeqiruotaxomeqe", "Hook: ****"),
+        ("Hook: https://q7.example/v1/kanerilotasomine", "Hook: ****"),
         (
             "Hook: https://q7.example/x?sig=c14a2a6a66c466652426ac7c33004ccc&v=Zk4Lm8-QPnR",
             "Hook: ****",
@@ -244,9 +244,14 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
             "Hook: ****",
         ),
         (
-            "Hook: https://q7.dev/a?sig=access_code_dqcehlmxadaqkd43",
+            "Hook: https://q7.dev/a?sig=account_restolanipudev42",
             "Hook: ****",
         ),
+        (
+            "Hook: https://Q7.dev/B98?WZ=36&sig=account_access_code_restolanipudby42",
+            "Hook: ****",
+        ),
+        ("Hook: https://q7.dev/a?sig=hanzubero_mukelpi", "Hook: ****"),
         (
             "Hook: https://q7.dev/a?sig=5bc95e.e44d6b.6d2a10",
             "Hook: ****",
@@ -309,6 +314,8 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
 }
 
 /// Values that break one condition of the words, paths, dates and numbers above.
+/// Their pairs of letters are common, except in the cases for rare pairs, so that
+/// only the named condition hides them.
 #[test]
 fn values_that_only_resemble_words_are_replaced() {
     for text in [
@@ -331,21 +338,21 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=stone-river.lamp:48213",
         "SETTING=team/stone.garden:48213",
         "SETTING=stone-garden::4821",
-        // only letters, in short runs and without vowels
+        // only letters, in short runs and with five consonants in a row
         "SETTING=aBoKeLuMiTaRoZeNuPi",
         "SETTING=aBoKeLuMiTaRoZeNuPi;",
-        "SETTING=sidebarXkcdqrvbnPanel",
+        "SETTING=sidebarAngstromsPanel",
         // only letters of one case, or with one capital letter
-        "SETTING=kaeqiruotaxomeqe",
-        "SETTING=KAEQIRUOTAXOMEQE;",
-        "SETTING=Kaeqiruotaxomeqe",
-        "SETTING=kaeqiruotaxomeq;",
+        "SETTING=kanerilotasomine",
+        "SETTING=KANERILOTASOMINE;",
+        "SETTING=Kanerilotasomine",
+        "SETTING=kanerilotasomin;",
         "SETTING=йцукенгшщзхфывапр",
-        "SETTING=kaeqiruötaxomeqe",
+        "SETTING=kanerilötasomine",
         // the same beside a word
-        "SETTING=app_kaeqiruotaxomeqe",
-        "SETTING=app-KAEQIRUOTAXOMEQE",
-        "SETTING=kaeqiruotaxomeqe_app",
+        "SETTING=app_kanerilotasomine",
+        "SETTING=app-KANERILOTASOMINE",
+        "SETTING=kanerilotasomine_app",
         "SETTING=app_йцукенгшщзхфывапр",
         // rare pairs of letters: in one group, in capital letters, after readable
         // words, in several short groups and in a link
@@ -356,7 +363,7 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=https://q7.example/h/ujohbwiqkoje",
         // words in other scripts have no check of their letters
         "SETTING=СиняРічкаТихийЛіс",
-        "SETTING=agqsüüßk-vdßdqvtu",
+        "SETTING=garüsoti-ßvelamure",
         "SETTING=сУшпів-ЬБйїяйР-КСЖвУшпі",
         // a long number beside a word
         "SETTING=48213sidebarPanelLamp",
@@ -364,17 +371,18 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=garden-service_k7Qx9Z",
         "SETTING=garden_service_stone_qWeRtZ",
         "SETTING=docs_fixup2026worm",
-        // letters and digits in two parts, and a word without vowels
+        // letters and digits in two parts, and a word with five consonants in
+        // a row
         "SETTING=river7-stone_garden-lamp4",
-        "SETTING=garden_river_xkcdqrvbn",
+        "SETTING=garden_river_angstroms",
         // groups of the same length
-        "SETTING=hafzub-mukxyo-zavpyk",
-        "SETTING=abcd-efgh-ijkl-mnop",
-        "SETTING=abc-def-ghi-jkl-mno",
+        "SETTING=hanteb-mukero-savpil",
+        "SETTING=hant-mure-lopi-sate",
+        "SETTING=lat-der-min-sel-pro",
         "SETTING=ключhafzuB-9mukxy-zavpyk",
-        "SETTING=app-hafzub-mukxyo-zavpyk",
-        "SETTING=hafzub-mukxyo-zavpyk-prod",
-        "SETTING=app-abcd-efgh-ijkl-mnop",
+        "SETTING=app-hanteb-mukero-savpil",
+        "SETTING=hanteb-mukero-savpil-prod",
+        "SETTING=app-hant-mure-lopi-sate",
         // a passphrase after the name of one
         "SMTP_PASS=quick-horse-battery-lamp",
         "SMTP_PASS=BlueRiverStoneLamp",
