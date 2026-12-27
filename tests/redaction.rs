@@ -169,6 +169,7 @@ fn harmless_text_stays() {
         "Link: https://q7.dev/abs/2102.09692/Workflow/Board",
         "Link: https://q7.dev/Board/garden71/stone42/river8/lamp",
         "Link: https://q7.dev/a/b/blob/v1.2.3/db/io.rs#L10-L20",
+        "Link: https://github.com/q7/lamp/blob/dev/src/lib.rs#L12-L56",
         // a long link with a random host, with the full id of a commit, and with a
         // short random part
         "Link: https://ub4km9pt6wr2hj8s.example.com/api/integrations/webhooks/production/services",

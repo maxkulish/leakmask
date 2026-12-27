@@ -313,13 +313,16 @@ fn has_random_query(link: &str) -> bool {
 
 /// The text of a link after its host, empty for other text. An escape such as
 /// `%D0` becomes a sign, because it is a letter of another script. An escape of an
-/// ASCII sign stays, because base64 has `%2B`, `%2F` and `%3D`.
+/// ASCII sign stays, because base64 has `%2B`, `%2F` and `%3D`. The lines
+/// in `#L12-L56` are not two numbers of a code.
 fn link_path(link: &str) -> Cow<'_, str> {
-    static ESCAPE: OnceLock<Regex> = OnceLock::new();
-    let escape = ESCAPE.get_or_init(|| Regex::new("%[89A-Fa-f][0-9A-Fa-f]").unwrap());
+    static HARMLESS: OnceLock<Regex> = OnceLock::new();
+    let harmless = HARMLESS.get_or_init(|| {
+        Regex::new("%[89A-Fa-f][0-9A-Fa-f]|#L[0-9]{1,5}(?:-L[0-9]{1,5})?").unwrap()
+    });
     let rest = link.split_once("://").map_or("", |(_, rest)| rest);
     let path = rest.find(['/', '?', '#']).map_or("", |at| &rest[at..]);
-    escape.replace_all(path, "%")
+    harmless.replace_all(path, "%")
 }
 
 /// The parts of a link, or `None` for other text and for a link with a login
