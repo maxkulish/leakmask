@@ -1,7 +1,7 @@
 # Plan: find private keys, web tokens, passwords in links and more provider tokens
 
-**Status:** Proposed on 2026-12-27. Not approved, and no detection code is written. Three points are open, see [Open decisions](#open-decisions).
-**Scope:** release 0.5. It adds four kinds of secret. With the recommended decisions it only hides more text: everything that 0.4.4 hides stays hidden.
+**Status:** Proposed on 2026-12-27. The three open points were decided on the same day, see [Decisions](#decisions). The code is not approved, and none is written.
+**Scope:** release 0.5. It adds four kinds of secret. It only hides more text: everything that 0.4.4 hides stays hidden.
 
 ## The problem
 
@@ -45,8 +45,8 @@ A block starts with a line `-----BEGIN ... PRIVATE KEY-----`, or `PRIVATE KEY BL
 
 - **What is hidden:** everything between the BEGIN line and the END line, as one finding. The two lines themselves stay visible, so a reader sees what was removed.
 - **No END line.** A diff can be cut inside a key. The block then ends after its last line of key text, so that the next file of a diff stays visible.
-- **No BEGIN line.** Key text directly before an END line is hidden too.
-- **What key text is:** lines of 40 or more base64 characters, and one shorter line at the end. Before them, header lines such as `Proc-Type:` and `DEK-Info:` are allowed. Between the lines there can be a real or a written `\n`, quotes, commas, `+`, `-`, spaces and the signs of a comment.
+- **No BEGIN line.** Key text directly before an END line is hidden too. If a comment follows a key line in such a block, the finding ends with that line, and the next key line starts a new finding. The reason is in [What it means for gcm](#what-it-means-for-gcm).
+- **What key text is:** lines of 40 or more base64 characters, and one shorter line at the end. Before them, header lines such as `Proc-Type:` and `DEK-Info:` are allowed. Between the lines there can be a real or a written `\n`, quotes, commas, `+`, `-`, spaces and the signs of a comment. A comment such as `# gcm:allow` can follow a key line, and the key text continues after it.
 - **What stays visible:** `-----BEGIN PRIVATE KEY-----` without key text, as in `text.contains("-----BEGIN PRIVATE KEY-----")`, a shortened example with `...`, public keys and certificates.
 
 A replaced key in a diff has the old and the new key between one pair of lines. Both are hidden.
@@ -60,7 +60,8 @@ A replaced key in a diff has the old and the new key between one pair of lines. 
 ### 3. Passwords in links
 
 - **What is hidden:** the text between `scheme://user:` and `@`. The user can be empty, as in `redis://:password@host`.
-- **An `@` in the password.** The password ends at the last `@` before the next `/`, `?`, `#`, space or quote.
+- **An `@` in the password.** The password ends at the last `@` before the next `/`, `?`, `#`, space, double quote or backtick.
+- **An apostrophe in the password** is valid in a link ([RFC 3986, section 3.2.1](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.2.1)). It never ends the password, in a plain link and in a link in quotes. So all of `don'tguess` is hidden in `postgres://app:don'tguess@db.example.com`. The cost is a list without spaces, such as `['mysql://u:p','a@b.example']`, where `p','a` is hidden.
 - **A `/`, `?` or `#` in the password** is not valid in a link, but people write it. If the first rule finds no `@`, the password ends at the next `@` in the link, unless the text after `:` is a port. So `http://localhost:5173/@vite/client` is not a password.
 - **What stays visible:** a password that is only a reference: `${DB_PASSWORD}`, `$DB_PASSWORD` in capital letters, `$$name`, `{password}`, `{{ .Values.password }}`, `%(password)s`, `<password>`, `%s` and `****`. Text that 0.4.4 already hides for another reason stays hidden.
 
@@ -82,7 +83,7 @@ Each new rule needs a fixed prefix and a minimum length. The 39 measured forms n
 
 ## Expected result
 
-A prototype of the four types was added to the real 0.4.4 scanner as a rule pack. It is not part of this pull request. It has the patterns of steps 1 to 4, but not the test for readable values after `Bearer`, not the list of references, and not the rule for `/`, `?` and `#` in a password.
+A prototype of the four types was added to the real 0.4.4 scanner as a rule pack. It is not part of this pull request. It has the patterns of steps 1 to 4, but not the test for readable values after `Bearer`, not the list of references, and not the rules for `/`, `?`, `#` and an apostrophe in a password.
 
 | Type | Values | Visible with 0.4.4 | Visible with the prototype |
 |---|---|---|---|
@@ -106,6 +107,8 @@ The same 3,428 commits as in the earlier plans: 313 of gcm and 3,115 of 7 other 
 | Links | 22 | 13 | the passwords `test`, `via` and `x` of local databases. The other 9 are references. |
 | Providers | 0 | 0 | - |
 
+The rule for an apostrophe was counted later, as a pattern alone, on 3,439 commits of the same repositories. It adds no match.
+
 In gcm nothing changes. The real diffs therefore show a low cost, but they do not show a benefit: apart from one test key, these repositories have none of the secrets.
 
 ### Public code
@@ -122,6 +125,8 @@ The sources of the Rust crates on one computer, 20,833 different files with 250 
 
 There are 17 more files with a BEGIN line but without key text, and all of them stay visible.
 
+The rule for an apostrophe adds 7 matches in all 90,109 files of these crates, not only the Rust sources. Six are valid links in the tests of URL parsers, and one is a list in a comment.
+
 ### Generated texts and time
 
 - On the 4,000 texts of the gcm compatibility test, no range changes. On 300,000 more texts with parts of secrets, 15,770 hide more and none shows more.
@@ -129,25 +134,22 @@ There are 17 more files with a BEGIN line but without key text, and all of them 
 
 ## What it means for gcm
 
-gcm decides by the line where a finding starts. For a key block this has three effects, and all three were tested with the prototype in gcm `b8ee513`:
+gcm decides by the line where a finding starts. For a key block this has four effects, and all four were tested with prototypes in gcm `b8ee513`:
 
 - **A block counts as one secret.** One finding for each line would report about 25 secrets for one key.
 - **`gcm:allow` works on the BEGIN line.** The finding must therefore start at the end of that line, also if a comment follows. The comment then allows the whole key.
 - **`gcm:allow` on a later line must not show a part of the key.** The prototype gets this wrong: a comment on the first key line shows the whole key. The code needs a rule for a comment after a key line, and a test.
+- **`gcm:allow` on the first key line, without a BEGIN line.** The finding can only start on the line with the comment. If the block is one finding, gcm drops it and shows the whole key. With the new finding after the comment (step 1), gcm drops only the first one: the line with the comment is visible, and every later key line is hidden. This works without a change of gcm.
 
 A key in `fixtures/` or in a lock file is hidden, as other rule findings are.
 
-## Open decisions
+## Decisions
 
-1. **How much of a link is hidden.**
-   - *Add the password (recommended).* A new rule hides the password in every place. Where 0.4.4 hides the whole link, that stays. Nothing becomes visible.
-   - *Only the password.* The user and the host become visible everywhere, which is easier to read. This changes the entropy pass, shows text that is hidden today, and needs the stop rule and the reading of the 0.4 plan.
-2. **Passwords of local databases,** such as `postgres:test@127.0.0.1`.
-   - *Hide them (recommended).* The cost is 13 texts in 3,428 commits. A local address can also be a tunnel to a real server.
-   - *Show them* if the host is local or the password is a word such as `test`. A real password in that form is then visible.
-3. **Which providers.**
-   - *All 39 forms (recommended).* They caused no false alarm in the real diffs.
-   - *A shorter list.* There are fewer rules to maintain, and the other forms stay visible outside a sensitive name.
+The owner decided these points on 2026-12-27. They do not approve the code.
+
+1. **How much of a link is hidden: add the password.** A new rule hides the password in every place. Where 0.4.4 hides the whole link, that stays. Nothing becomes visible. To show the user and the host everywhere is a separate change with its own evidence.
+2. **Passwords of local databases,** such as `postgres:test@127.0.0.1`: **hide them.** The cost is 13 texts in 3,428 commits. A local address can also be a tunnel to a real server.
+3. **Which providers: all 39 forms.** They caused no false alarm in the real diffs.
 
 ## Not in this plan
 
@@ -167,7 +169,9 @@ A key in `fixtures/` or in a lock file is hidden, as other rule findings are.
 5. The tests for key blocks cover a replaced key, Windows line ends, a cut inside a line, two blocks, a certificate after a key, a key in comments, and the next file after a cut block.
 6. The redacted text is scanned again and has no finding of the new rules.
 7. The time stays linear on long lines, and 400 KB take at most 50 ms.
-8. The new version is compared in gcm, with the three effects above. That comparison does not change gcm.
+8. The new version is compared in gcm, with the four effects above. That comparison does not change gcm.
+9. **An apostrophe in a password.** For `don'tguess` and for a password with an apostrophe at its start, at its end and next to an `@`, no character of the password is visible. Each is tested in a plain link, after `ENDPOINT=`, and in double quotes, backticks and apostrophes, also with the apostrophe written as `\'`. `scripts/token-values.py` has no apostrophe in its passwords, so check 2 does not cover this.
+10. **A key without a BEGIN line, and `gcm:allow` on its first key line.** The new version runs in gcm with its present policy, with `# gcm:allow` and `// gcm:allow`, as plain text and as a diff, and with a long and a short last line. Every key line after the comment is hidden. Without the comment, all lines are hidden. A test in leakmask checks that the second finding starts after the line with the comment. If this needs a change of the gcm policy, the work stops and the owner decides.
 
 ## Stop
 
