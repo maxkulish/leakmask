@@ -17,7 +17,9 @@ const MAX_DIGITS: usize = 4;
 const LONG_PART: usize = 6;
 /// No long word has this many consonants in a row.
 const MAX_CONSONANTS: usize = 5;
-/// Random letters of one case have the same form as one long word.
+/// Random letters of one case have the same form as one long word. In other
+/// scripts, letters of both cases count together, because `MAX_CONSONANTS` and
+/// `COMMON_PAIRS` know only ASCII letters.
 const MAX_LETTERS: usize = 15;
 /// A longer path is not checked, which keeps the time linear for
 /// `token::token::token::...`.
@@ -25,6 +27,40 @@ const MAX_PATH_LEN: usize = 256;
 /// Groups of this length are a generated password also beside other text.
 /// Shorter ones occur in names, such as `add-new-row-button`.
 const LONG_GROUP: usize = 4;
+/// For each first letter, the letters that often follow it in an English word:
+/// the 210 most common pairs of a dictionary, from `scripts/letter-pairs.py`.
+/// They are 31% of all pairs.
+const COMMON_PAIRS: [&str; 26] = [
+    "bcdegilmnprstu",    // a
+    "aeiloru",           // b
+    "aehiklortuy",       // c
+    "aeiloru",           // d
+    "acdefgilmnoprstux", // e
+    "aeilou",            // f
+    "aeiloru",           // g
+    "aeiory",            // h
+    "abcdefglmnoprstvz", // i
+    "",                  // j
+    "ei",                // k
+    "aeilotuy",          // l
+    "abeiopuy",          // m
+    "acdefginostu",      // n
+    "abcdgilmnoprstuvw", // o
+    "aehilorstu",        // p
+    "u",                 // q
+    "acdeimnoprstuy",    // r
+    "acehilmopstuy",     // s
+    "aehilortuy",        // t
+    "abcdilmnprst",      // u
+    "aei",               // v
+    "aeio",              // w
+    "",                  // x
+    "lps",               // y
+    "e",                 // z
+];
+/// The score at which letters are random. A rare pair adds 2 and a common pair
+/// takes 1 away, so four rare pairs close together are enough.
+const MAX_PAIR_SCORE: usize = 7;
 
 /// Whether `value` is two or more words with signs between them, such as
 /// `pushed_to_remote`, `docs/release.md:12` or `fs::write(root.join(`.
@@ -87,7 +123,7 @@ pub(crate) fn is_date(value: &str) -> bool {
 
 /// Whether the characters of `text` have the order of words. Every long part
 /// must be a word, so a readable prefix cannot cover a random part. No part has
-/// both ASCII and other letters.
+/// both ASCII and other letters, and the letters follow each other as in English.
 pub(crate) fn is_readable(text: &str) -> bool {
     let (mut len, mut count, mut mixed) = (0, 0, 0);
     for part in parts(text) {
@@ -104,7 +140,10 @@ pub(crate) fn is_readable(text: &str) -> bool {
         let has_digit = part.contains(|c: char| c.is_ascii_digit());
         mixed += usize::from(has_digit && part.contains(char::is_alphabetic));
     }
-    len >= MIN_MEAN_RUN * count && mixed <= 1 && !has_equal_groups(text)
+    len >= MIN_MEAN_RUN * count
+        && mixed <= 1
+        && !has_equal_groups(text)
+        && !has_random_letters(text)
 }
 
 /// Whether `value` is two or more words of only letters, such as
@@ -121,11 +160,13 @@ fn is_word(part: &str) -> bool {
     let word = part.trim_matches(|c: char| c.is_ascii_digit());
     let is_consonant = |c: char| c.is_ascii_alphabetic() && !"aeiouyAEIOUY".contains(c);
     let consonants = word.split(|c| !is_consonant(c)).map(str::len).max();
+    let len = word.chars().count();
     let (count, longest) = runs(word);
+    let letters = if word.is_ascii() { longest } else { len };
     !word.is_empty()
         && word.chars().all(char::is_alphabetic)
-        && word.chars().count() >= MIN_MEAN_RUN * count
-        && longest <= MAX_LETTERS
+        && len >= MIN_MEAN_RUN * count
+        && letters <= MAX_LETTERS
         && consonants < Some(MAX_CONSONANTS)
 }
 
@@ -138,6 +179,29 @@ fn has_equal_groups(text: &str) -> bool {
         || lens
             .windows(3)
             .any(|w| w[0] >= LONG_GROUP && w[0] == w[1] && w[1] == w[2])
+}
+
+/// Whether many rare pairs of letters are close together, as in `app_xkqzvbwjtrpf`.
+/// The score goes on from word to word, because a random group can be short. It
+/// never falls below zero, so readable words cannot cover a random group after
+/// them. Only pairs of ASCII letters count, and none from a small to a capital
+/// letter, where a new word starts.
+fn has_random_letters(text: &str) -> bool {
+    let mut score: usize = 0;
+    text.as_bytes().windows(2).any(|pair| {
+        let is_word = pair.iter().all(u8::is_ascii_alphabetic)
+            && !(pair[0].is_ascii_lowercase() && pair[1].is_ascii_uppercase());
+        if is_word {
+            let [first, second] = [pair[0], pair[1]].map(|b| b.to_ascii_lowercase());
+            let common = COMMON_PAIRS[usize::from(first - b'a')].as_bytes();
+            score = if common.contains(&second) {
+                score.saturating_sub(1)
+            } else {
+                score + 2
+            };
+        }
+        score >= MAX_PAIR_SCORE
+    })
 }
 
 /// The text between the signs.

@@ -1,6 +1,6 @@
 # Plan: keep names, paths and code visible
 
-**Status:** Approved on 2026-12-26. Implemented, see [Results](#results). Conditions 1, 5 and 6 and step 3 became stricter after a security review of the first version, see [Corrections](#corrections-after-the-first-version). Release 0.4 is merged, and 0.4.1 corrects [values of only letters](#correction-in-041).
+**Status:** Approved on 2026-12-26. Implemented, see [Results](#results). Conditions 1, 5 and 6 and step 3 became stricter after a security review of the first version, see [Corrections](#corrections-after-the-first-version). Release 0.4 is merged, 0.4.1 corrects [values of only letters](#correction-in-041), and 0.4.2 adds a [test of letter pairs](#letter-pairs-in-042).
 **Scope:** release 0.4. It hides less text and adds no new kind of secret.
 
 ## The problem
@@ -155,7 +155,7 @@ Two more reviews compared the complete change since 0.2. They found that the let
 - **One long part.** A run of 16 or more letters of one case is not a word, also beside other words: `app_kaeqiruotaxomeqe`. A part with both ASCII and other letters is not a word, and the case of a letter is known in all scripts.
 - **Links.** Each part of 8 or more characters must be readable, a number or a date, and a part of 16 or more must also not look random. A value of 16 or more letters, digits and `+/=-_.%~` in a query must also be readable as a whole. Before, only parts of 16 or more were checked, and signs such as `/` and `.` can split a long secret into shorter ones.
 - **Closing signs in quotes.** `API_KEY="826413;)"` is not a number.
-- **Numbers after names of passphrases.** They are hidden also after a name with both kinds of words, such as `PWD_TOKEN`, and also inside a line.
+- **Numbers after names of passphrases.** They are hidden also after a name with both kinds of words, such as `PWD_TOKEN`, and in quotes also inside a line.
 
 The script has seven more forms for this. The files of the first 31 are unchanged. The SHA-256 of the new output is `2387431aae0e2a8bc8440d158a88e81b6857a74265c16e61255d0947a8d175d6`.
 
@@ -172,7 +172,41 @@ The script has seven more forms for this. The files of the first 31 are unchange
 | `app_` and 12 lowercase letters | 19,307 | 19,307 |
 | two groups of 8 lowercase letters | 17,366 | 17,366 |
 
-The last two forms stay open. On the real diffs, a limit of 11 letters instead of 15 closes the first one and hides 96 more texts. A limit of three consonants in a row instead of four, checked in each word, lowers the second one by 64% and hides about 850 more texts.
+The last two forms stay open in 0.4.1. On the real diffs, a limit of 11 letters instead of 15 closes the first one and hides 96 more texts. A limit of three consonants in a row instead of four, checked in each word, lowers the second one by 64% and hides about 850 more texts.
 
 - The correction only hides more. On the random values, the real diffs and 1,500,000 generated texts, it shows no text that 0.4.0 hides.
 - On the 313 and 3,115 commits it hides 4 more texts: a type name with five consonants in a row (`TransitionPhaseParamsSchema`) and 3 links with an unusual name in them.
+
+### Letter pairs in 0.4.2
+
+Random lowercase letters in short groups have the form of words, so conditions 3 to 5 cannot tell them apart. The order of the letters can: `xk` and `qv` are rare in English.
+
+- **Rare pairs.** `COMMON_PAIRS` holds the 210 most common pairs of letters in a dictionary, which are 31% of all pairs. `scripts/letter-pairs.py` writes it.
+- **Score.** A rare pair adds 2, and a common pair takes 1 away, but never below zero. At a score of 7, the text is not readable. A pair from a small to a capital letter does not count, and the score goes on from word to word.
+- **Other scripts.** The pairs know only ASCII letters. So a word in another script has at most 15 letters in total, also with mixed case. A review found that the last correction in 0.4.1 showed such values: all 60,000 of `app_`, 8 small and 8 capital Cyrillic letters.
+- **Where.** The pairs are checked in every place that asks whether a text is readable: words joined by signs, type names, `::` paths and links.
+
+The first trial used the share of rare pairs in the whole value. It fails after a long readable name: 98% of values of `customer_database_connection_` and 12 letters passed it. The score passes about 8% of them. Pair counts from the words of 1,471 public Rust crates were not better than the dictionary.
+
+`scripts/random-values.py` has nine more forms. The files of the first 38 are unchanged. The SHA-256 of the new output is `b843b97f7bd9a328f72719b04a083e932fe8df01b427b320ac15ca23f73db0df`.
+
+| Random values that 0.2 hides and the new version shows, of 60,000 | 0.4.1 | 0.4.2 |
+|---|---|---|
+| `app_` and 12 lowercase letters | 19,307 | 2,392 |
+| `APP_` and 12 uppercase letters | 19,167 | 2,443 |
+| two groups of 8 lowercase letters | 17,366 | 1,330 |
+| groups 4-4-5-4-4 | 50,831 | 733 |
+| groups 3-4-3-5-4 | 50,439 | 1,340 |
+| groups 6-7-6 | 15,374 | 656 |
+| 12 lowercase letters and `_production_service` | 17,938 | 2,669 |
+| `customer_database_connection_` and 12 lowercase letters | 789 | 9 |
+| link with a part of 12 lowercase letters | 19,158 | 3,399 |
+| `app_`, 8 small and 8 capital Cyrillic letters | 60,000 | 0 |
+| `app_` and 16 Cyrillic letters of random case | 12,845 | 0 |
+| letters and `-`, `_`, `.`, `!`, no digit, 16 characters | 1,962 | 349 |
+| base64url, 16 characters | 172 | 30 |
+
+0.2 itself hides only 4,958 of the 60,000 values of `customer_database_connection_` and 12 letters. The rest have too few different characters for the entropy pass, and this change does not reach them.
+
+- The test only hides more. On the random values, the 3,428 commits and 1,500,000 generated texts, it shows no text that 0.4.0 or 0.4.1 hides.
+- On the 3,428 commits it hides 145 more texts. They are names, calls and paths with rare pairs, such as `windows_aarch64_msvc`, `sqlx::raw_sql(` and `Player.tsx`.

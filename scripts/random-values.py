@@ -40,6 +40,10 @@ def password_4_4_4_4():
     return "-".join(pick(string.ascii_lowercase, 4) for _ in range(4))
 
 
+def groups(*lengths, before="", after=""):
+    return lambda: before + "-".join(pick(string.ascii_lowercase, n) for n in lengths) + after
+
+
 def fixed(alphabet, length, prefix=""):
     return lambda: prefix + pick(alphabet, length)
 
@@ -66,6 +70,15 @@ FORMS = {
     "app_ + 16 Cyrillic": fixed(CYRILLIC, 16, "app_"),
     "8_8 lower": lambda: pick(string.ascii_lowercase, 8) + "_" + pick(string.ascii_lowercase, 8),
     **{f"link query base64 {n} bytes": link_query(n) for n in (20, 32)},
+    "groups 4-4-5-4-4": groups(4, 4, 5, 4, 4),
+    "groups 3-4-3-5-4": groups(3, 4, 3, 5, 4),
+    "groups 6-7-6": groups(6, 7, 6),
+    "customer_database_connection_ + 12 lower": groups(12, before="customer_database_connection_"),
+    "12 lower + _production_service": groups(12, after="_production_service"),
+    "APP_ + 12 upper": fixed(string.ascii_uppercase, 12, "APP_"),
+    "app_ + 8 small 8 capital Cyrillic": lambda: "app_" + pick(CYRILLIC, 8) + pick(CYRILLIC, 8).upper(),
+    "app_ + 16 Cyrillic of random case": fixed(CYRILLIC + CYRILLIC.upper(), 16, "app_"),
+    "link part 12 lower": groups(12, before="https://q7.example/h/"),
 }
 
 
