@@ -1,6 +1,6 @@
 # Plan: keep names, paths and code visible
 
-**Status:** Approved on 2026-12-26. Implemented, see [Results](#results). Conditions 1, 5 and 6 and step 3 became stricter after a security review of the first version, see [Corrections](#corrections-after-the-first-version). Release 0.4 is merged, and 0.4.1 corrects [values of only letters](#correction-in-041).
+**Status:** Approved on 2026-12-26. Implemented, see [Results](#results). Conditions 1, 5 and 6 and step 3 became stricter after a security review of the first version, see [Corrections](#corrections-after-the-first-version). Release 0.4 is merged, 0.4.1 corrects [values of only letters](#correction-in-041), and 0.4.2 adds a [test of letter pairs](#letter-pairs-in-042).
 **Scope:** release 0.4. It hides less text and adds no new kind of secret.
 
 ## The problem
@@ -172,7 +172,38 @@ The script has seven more forms for this. The files of the first 31 are unchange
 | `app_` and 12 lowercase letters | 19,307 | 19,307 |
 | two groups of 8 lowercase letters | 17,366 | 17,366 |
 
-The last two forms stay open. On the real diffs, a limit of 11 letters instead of 15 closes the first one and hides 96 more texts. A limit of three consonants in a row instead of four, checked in each word, lowers the second one by 64% and hides about 850 more texts.
+The last two forms stay open in 0.4.1. On the real diffs, a limit of 11 letters instead of 15 closes the first one and hides 96 more texts. A limit of three consonants in a row instead of four, checked in each word, lowers the second one by 64% and hides about 850 more texts.
 
 - The correction only hides more. On the random values, the real diffs and 1,500,000 generated texts, it shows no text that 0.4.0 hides.
 - On the 313 and 3,115 commits it hides 4 more texts: a type name with five consonants in a row (`TransitionPhaseParamsSchema`) and 3 links with an unusual name in them.
+
+### Letter pairs in 0.4.2
+
+Random lowercase letters in short groups have the form of words, so conditions 3 to 5 cannot tell them apart. The order of the letters can: `xk` and `qv` are rare in English.
+
+- **Rare pairs.** `COMMON_PAIRS` holds the 210 most common pairs of letters in a dictionary, which are 31% of all pairs. `scripts/letter-pairs.py` writes it.
+- **Score.** A rare pair adds 2, and a common pair takes 1 away, but never below zero. At a score of 7, the text is not readable. Only pairs inside one word count, and the score goes on from word to word.
+- **Where.** In every place that asks whether a text is readable: words joined by signs, type names, `::` paths and links.
+
+The first trial used the share of rare pairs in the whole value. It fails after a long readable name: 98% of values of `customer_database_connection_` and 12 letters passed it. The score passes about 8% of them. Pair counts from the words of 1,471 public Rust crates were not better than the dictionary.
+
+`scripts/random-values.py` has seven more forms. The files of the first 38 are unchanged. The SHA-256 of the new output is `c7b537539952b8630b515c33201dde4a99e1e1b063461dd93ed5200f6919ab41`.
+
+| Random values that 0.2 hides and the new version shows, of 60,000 | 0.4.1 | 0.4.2 |
+|---|---|---|
+| `app_` and 12 lowercase letters | 19,307 | 2,392 |
+| `APP_` and 12 uppercase letters | 19,167 | 2,443 |
+| two groups of 8 lowercase letters | 17,366 | 1,330 |
+| groups 4-4-5-4-4 | 50,831 | 733 |
+| groups 3-4-3-5-4 | 50,439 | 1,340 |
+| groups 6-7-6 | 15,374 | 656 |
+| 12 lowercase letters and `_production_service` | 17,938 | 2,669 |
+| `customer_database_connection_` and 12 lowercase letters | 789 | 9 |
+| link with a part of 12 lowercase letters | 19,158 | 3,399 |
+| letters and `-`, `_`, `.`, `!`, no digit, 16 characters | 1,962 | 349 |
+| base64url, 16 characters | 172 | 30 |
+
+0.2 itself hides only 4,958 of the 60,000 values of `customer_database_connection_` and 12 letters. The rest have too few different characters for the entropy pass, and this change does not reach them.
+
+- The test only hides more. On the random values, the 3,428 commits and 1,500,000 generated texts, it shows no text that 0.4.0 or 0.4.1 hides.
+- On the 3,428 commits it hides 145 more texts. They are names, calls and paths with rare pairs, such as `windows_aarch64_msvc`, `sqlx::raw_sql(` and `Player.tsx`.

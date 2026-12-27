@@ -192,6 +192,10 @@ fn names_paths_code_and_dates_stay() {
         // dates
         "created_at: 2026-12-28T19:45:37Z",
         "created_at = \"2026-12-28T19:45:37.845Z\"",
+        // rare pairs of letters, but not enough of them close together
+        "name = webJobKeyQueueView",
+        "path = docs/plans/workflow_review.toml",
+        "name = windows_x86_64_gnullvm",
         // after a sensitive name
         "max_tokens = 1_000_000_000;",
         "f(max_tokens: 1_048_576)",
@@ -343,6 +347,13 @@ fn values_that_only_resemble_words_are_replaced() {
         "SETTING=app-KAEQIRUOTAXOMEQE",
         "SETTING=kaeqiruotaxomeqe_app",
         "SETTING=app_йцукенгшщзхфывапр",
+        // rare pairs of letters: in one group, in capital letters, after readable
+        // words, in several short groups and in a link
+        "SETTING=app_hbazenkncico",
+        "SETTING=APP_LUOMGEQNSEPU",
+        "SETTING=customer_database_pubnakiahlry",
+        "SETTING=osty-yowt-reoog-yanb-xkme",
+        "SETTING=https://q7.example/h/ujohbwiqkoje",
         // words in other scripts have no check of their letters
         "SETTING=СиняРічкаТихийЛіс",
         "SETTING=agqsüüßk-vdßdqvtu",
