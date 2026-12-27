@@ -2,7 +2,8 @@
 //!
 //! 1. **Rules**: a `RegexSet` prefilter selects candidate rules, and the `Regex`
 //!    of each rule extracts the secret, gated by its optional Shannon entropy
-//!    and `min_digits`. One random part is enough to pass the entropy gate.
+//!    and `min_digits`. One random part is enough to pass the entropy gate. For a
+//!    private key and the password of a link, the pattern finds only the start.
 //! 2. **Assignment**: `NAME = value` or `NAME: value` at the start of a line. A
 //!    sensitive name accepts a value by its length. Any other name also needs a
 //!    normalized entropy above the floor of the value's character class. UUIDs,
@@ -23,6 +24,8 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::entropy::{has_random_part, normalized_entropy, Charset};
+use crate::key::key_text;
+use crate::link::Passwords;
 use crate::rules::RuleSet;
 use crate::scan::{Category, Detector, Finding};
 use crate::value::{is_call, quoted, Unquoted, CLOSING};
@@ -67,7 +70,21 @@ pub(crate) fn findings<'a>(text: &str, rules: &'a RuleSet) -> Vec<Finding<'a>> {
 
 fn rule_findings<'a>(text: &str, rules: &'a RuleSet, out: &mut Vec<Finding<'a>>) {
     for rule in rules.matching(text) {
+        let mut push = |range| {
+            out.push(Finding {
+                range,
+                category: rule.category,
+                detector: Detector::Rule,
+                rule_id: Some(&rule.id),
+            });
+        };
+        if rule.category == Category::PrivateKey {
+            let marks = rule.regex.find_iter(text).map(|mark| mark.range());
+            key_text(text, marks).into_iter().for_each(push);
+            continue;
+        }
         let mut unquoted = Unquoted::new(text, CLOSING);
+        let mut passwords = Passwords::new(text);
         for caps in rule.regex.captures_iter(text) {
             // Test capture group 1 if the rule defines one, else the whole match.
             let m = caps.get(1).or_else(|| caps.get(0)).unwrap();
@@ -79,26 +96,26 @@ fn rule_findings<'a>(text: &str, rules: &'a RuleSet, out: &mut Vec<Finding<'a>>)
             if rule.min_digits.is_some_and(|min| digits < min as usize) {
                 continue;
             }
-            // The pattern of a named credential finds the start of its value.
-            let range = if rule.category != Category::NamedCredential {
-                m.range()
-            } else if let Some(value) = value_in_quotes(text, m.start()) {
-                value
-            } else {
-                let value = unquoted.read(m.start());
-                if is_code(text, &value) {
-                    continue;
-                }
-                value
+            let range = match rule.category {
+                Category::LinkPassword => passwords.read(m.end()),
+                Category::BearerToken => is_bearer_token(value).then(|| m.range()),
+                // The pattern of a named credential finds the start of its value.
+                Category::NamedCredential => value_in_quotes(text, m.start()).or_else(|| {
+                    let value = unquoted.read(m.start());
+                    (!is_code(text, &value)).then_some(value)
+                }),
+                _ => Some(m.range()),
             };
-            out.push(Finding {
-                range,
-                category: rule.category,
-                detector: Detector::Rule,
-                rule_id: Some(&rule.id),
-            });
+            range.into_iter().for_each(&mut push);
         }
     }
+}
+
+/// Whether the value after `Bearer` can be a token. A name such as
+/// `YOUR_ACCESS_TOKEN` and a row of one sign are placeholders.
+fn is_bearer_token(value: &str) -> bool {
+    let first = value.chars().next();
+    !value.chars().all(|c| Some(c) == first) && !is_readable(value)
 }
 
 fn line_findings(text: &str, out: &mut Vec<Finding<'_>>) {

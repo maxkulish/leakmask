@@ -17,10 +17,12 @@
 //! # Ok::<(), leakmask::RuleError>(())
 //! ```
 //!
-//! Version 0.4 has known limits. The README lists them.
+//! Version 0.5 has known limits. The README lists them.
 
 mod detect;
 mod entropy;
+mod key;
+mod link;
 mod rules;
 mod scan;
 mod value;

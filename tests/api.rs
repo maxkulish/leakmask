@@ -49,6 +49,30 @@ fn a_finding_names_its_pass_category_and_rule() {
             Detector::Rule,
             Some("generic-api-key"),
         ),
+        (
+            "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEA",
+            Category::PrivateKey,
+            Detector::Rule,
+            Some("private-key"),
+        ),
+        (
+            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.Zx9Q2mLk",
+            Category::JsonWebToken,
+            Detector::Rule,
+            Some("json-web-token"),
+        ),
+        (
+            "Bearer Zx9Q2mLkP0wEr5Ty8UiO",
+            Category::BearerToken,
+            Detector::Rule,
+            Some("bearer-token"),
+        ),
+        (
+            "see postgres://app:abc@db.example.com",
+            Category::LinkPassword,
+            Detector::Rule,
+            Some("link-password"),
+        ),
     ];
     for (text, category, detector, rule_id) in cases {
         assert!(
