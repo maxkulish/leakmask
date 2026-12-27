@@ -277,6 +277,15 @@ fn secrets_in_the_form_of_harmless_text_are_replaced() {
             r#"Hook: "https://example.com/api/v1/integrations/webhooks/production?ids=1,2&sig=Zx9Q2mLkP0wEr5Ty8UiO""#,
             r#"Hook: "****""#,
         ),
+        // base64 with escaped signs
+        (
+            "Hook: https://example.com/api/v1/integrations/webhooks/production?sig=uB4kM9p%2BT6wR2h%2F",
+            "Hook: ****",
+        ),
+        (
+            "Hook: https://example.com/api/v1/integrations/webhooks/production/uB4kM9p%2BT6wR2h%2F",
+            "Hook: ****",
+        ),
         // a signature in the form of the full id of a commit
         (
             "Hook: https://example.com/api/v1/integrations/webhooks/production?sig=5f2c8a1e9b0d4c7f6a3e8b1d2c5f9a0e1b7d3c6a",
